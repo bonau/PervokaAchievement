@@ -1,0 +1,44 @@
+name: Browser acceptance
+on:
+  pull_request:
+    branches: [master, develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  redmine-browser:
+    name: Redmine 6.1 / ${{ matrix.viewport }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [desktop, narrow]
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise isolated Redmine in Chrome
+        run: docker compose up --build --abort-on-container-exit --exit-code-from test
+        env:
+          E2E_VIEWPORT: ${{ matrix.viewport }}
+      - name: Collect screenshots and logs
+        if: always()
+        run: |
+          mkdir -p artifacts
+          docker compose logs --no-color > artifacts/compose.log || true
+          docker compose cp test:/app/screenshots/. artifacts/ || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: redmine-6.1-${{ matrix.viewport }}
+          path: e2e/artifacts/
+          retention-days: 7
+      - name: Remove disposable containers and volumes
+        if: always()
+        run: docker compose down --volumes

@@ -10,6 +10,9 @@ Capybara.register_driver :remote_chrome do |app|
   options.add_argument('--no-sandbox')
   options.add_argument('--disable-dev-shm-usage')
   options.add_argument('--window-size=1280,1024')
+  if ENV['E2E_VIEWPORT'] == 'narrow'
+    options.add_emulation(device_metrics: { width: 390, height: 844, pixelRatio: 1, touch: true, mobile: true })
+  end
 
   Capybara::Selenium::Driver.new(
     app,

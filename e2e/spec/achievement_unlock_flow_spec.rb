@@ -22,7 +22,7 @@ RSpec.describe 'Achievement Unlock Flow' do
       find('input[type="submit"]').click
     end
 
-    expect(page).to have_link('Sign out')
+    expect(page).to have_link('Sign out', visible: :all)
     take_screenshot('01_admin_logged_in')
     puts "    Admin logged in"
 
@@ -86,6 +86,9 @@ RSpec.describe 'Achievement Unlock Flow' do
     score = find('.score_value').text.to_i
     expect(score).to be > 0
 
+    if ENV['E2E_VIEWPORT'] == 'narrow'
+      expect(page.evaluate_script('window.matchMedia("(max-width: 480px)").matches')).to eq(true)
+    end
     take_screenshot('05_achievements_dashboard')
     puts "    Dashboard OK — Hello World unlocked, score: #{score}"
 
