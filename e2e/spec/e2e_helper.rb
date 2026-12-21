@@ -53,5 +53,9 @@ RSpec.configure do |config|
       name = example.full_description.gsub(/[^a-zA-Z0-9]/, '_')[0..80]
       take_screenshot("FAIL_#{name}")
     end
+  ensure
+    # Use a fresh remote session per example. Newer Chrome rejects the
+    # wildcard origin Capybara uses to clear a reused session.
+    page.driver.quit
   end
 end
