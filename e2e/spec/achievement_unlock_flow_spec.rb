@@ -51,6 +51,7 @@ RSpec.describe 'Achievement Unlock Flow' do
 
     # Redirected to issue show page; achievement was awarded in after_save
     expect(page).to have_content('My very first issue')
+    issue_path = page.current_path
     take_screenshot('03_issue_created')
     puts "    Issue created"
 
@@ -130,6 +131,32 @@ RSpec.describe 'Achievement Unlock Flow' do
     end
     take_screenshot('07_admin_achievements')
     puts "    Admin settings page lists all achievements"
+
+    # Use the disposable installation's fresh actor and ensure issue creation
+    # itself did not award the comment achievement.
+    award = '.achievement_entry.unlocked h3'
+    visit '/achievements'
+    expect(page).to have_no_css(award, text: /\AVoice Heard\z/, wait: 0)
+
+    visit "#{issue_path}/edit"
+    fill_in 'issue_notes', with: 'One synthetic first comment'
+    within('#issue-form') { click_button 'Submit' }
+    expect(page).to have_content('One synthetic first comment')
+
+    # A new request is necessary because the award runs in ActiveJob.
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 12
+    loop do
+      visit '/achievements'
+      break if page.has_css?(award, text: /\AVoice Heard\z/, wait: 0)
+      break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      sleep 0.25
+    end
+
+    expect(page).to have_css(award, text: /\AVoice Heard\z/, count: 1, wait: 0)
+    visit '/achievements'
+    expect(page).to have_css(award, text: /\AVoice Heard\z/, count: 1, wait: 0)
+    take_screenshot('08_first_comment_award')
 
     puts "\n  All phases passed"
   end
