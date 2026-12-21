@@ -16,5 +16,16 @@
    relevant browser checks and the security scan before publishing the next
    unused patch version. Do not publish a no-op patch or retag an existing release.
 
+### Queue durability
+
+The first-comment browser test uses the in-process Async adapter. It verifies
+that the award appears once while Redmine is running; it does not verify
+delivery across crashes or restarts. Async keeps pending jobs in memory. Use
+a persistent Active Job adapter with an active worker for restart protection
+of jobs that have successfully entered the queue (see
+[Rails Active Job](https://guides.rubyonrails.org/v7.2/active_job_basics.html#backends)).
+An enqueue failure after the comment commits is logged, and the comment remains
+saved. There is no event outbox or automatic replay for that gap in v1.1.
+
 For local browser testing, use the isolated setup in [E2E_TESTING.md](E2E_TESTING.md).
 Never connect the acceptance environment to a production database or mail service.
