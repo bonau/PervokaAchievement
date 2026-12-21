@@ -114,6 +114,20 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page).to have_content('First Love')
     expect(page).to have_content('Problem Solver')
 
+    if ENV['E2E_VIEWPORT'] == 'narrow'
+      expect(page).to have_css('#achievement-settings-scroll[tabindex="0"]')
+      expect(page.evaluate_script(<<~JS)).to eq(true)
+        (() => {
+          const panel = document.getElementById('achievement-settings-scroll');
+          const root = document.documentElement;
+          if (panel.scrollWidth <= panel.clientWidth || root.scrollWidth > root.clientWidth + 2) return false;
+          panel.scrollLeft = panel.scrollWidth;
+          const canScroll = panel.scrollLeft > 0;
+          panel.scrollLeft = 0;
+          return canScroll;
+        })()
+      JS
+    end
     take_screenshot('07_admin_achievements')
     puts "    Admin settings page lists all achievements"
 

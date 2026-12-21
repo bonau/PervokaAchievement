@@ -354,3 +354,9 @@
   font-size: 80%;
   color: #999;
 }
+
+/* Keep wide admin fields reachable without shifting the whole page. */
+.achievement-settings-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
