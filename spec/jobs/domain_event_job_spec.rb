@@ -20,6 +20,17 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
     expect(user.awarded?(DetailedReporterAchievement)).to be(false)
   end
 
+  it 'uses captured attachment eligibility and grants each award once even on retry' do
+    attachment_facts = { 'actor_id' => user.id, 'image_in_project' => true, 'paperwork_eligible' => false }
+    2.times { described_class.perform_now('attachment.saved', attachment_facts) }
+    expect(user.achievements.where(type: 'AttachAPictureAchievement').count).to eq(1)
+    expect(user.awarded?(PaperworkAchievement)).to be(false)
+
+    paperwork_facts = attachment_facts.merge('image_in_project' => false, 'paperwork_eligible' => true)
+    2.times { described_class.perform_now('attachment.saved', paperwork_facts) }
+    expect(user.achievements.where(type: 'PaperworkAchievement').count).to eq(1)
+  end
+
   it 'ignores an event without a registered handler' do
     expect(User).not_to receive(:lock)
     described_class.perform_now('unexpected.event', facts)

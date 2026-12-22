@@ -5,7 +5,7 @@ module PervokaAchievement
     queue_as :default
 
     def perform(event_name, facts)
-      return unless event_name == 'journal.created'
+      return unless %w[journal.created attachment.saved].include?(event_name)
 
       # Serialize awards for the same actor, including re-deliveries.
       # Redmine's User#lock! locks the account, not the database row.
@@ -13,10 +13,16 @@ module PervokaAchievement
         actor = User.lock.find_by(id: facts.fetch('actor_id'))
         next unless actor
 
-        FirstCommentAchievement.check_comment(actor, notes_present: facts.fetch('notes_present'))
-        DetailedReporterAchievement.check_comment(
-          actor, notes_present: facts.fetch('notes_present'), notes_length: facts.fetch('notes_length')
-        )
+        case event_name
+        when 'journal.created'
+          FirstCommentAchievement.check_comment(actor, notes_present: facts.fetch('notes_present'))
+          DetailedReporterAchievement.check_comment(
+            actor, notes_present: facts.fetch('notes_present'), notes_length: facts.fetch('notes_length')
+          )
+        when 'attachment.saved'
+          AttachAPictureAchievement.check_attachment(actor, eligible: facts.fetch('image_in_project'))
+          PaperworkAchievement.check_attachment(actor, eligible: facts.fetch('paperwork_eligible'))
+        end
       end
     end
   end
