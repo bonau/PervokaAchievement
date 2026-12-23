@@ -1,4 +1,6 @@
 require_relative 'e2e_helper'
+require 'tmpdir'
+require 'zlib'
 
 RSpec.describe 'Achievement Unlock Flow' do
   ADMIN_USER = 'admin'
@@ -32,6 +34,8 @@ RSpec.describe 'Achievement Unlock Flow' do
     visit '/projects/new'
     fill_in 'project_name', with: PROJECT_NAME
     fill_in 'project_identifier', with: PROJECT_ID
+
+    check 'project_enabled_module_names_files'
 
     # Check all available tracker checkboxes (Redmine may not check them by default)
     all('input[name="project[tracker_ids][]"]').each { |cb| cb.set(true) }
@@ -157,6 +161,64 @@ RSpec.describe 'Achievement Unlock Flow' do
     visit '/achievements'
     expect(page).to have_css(award, text: /\AVoice Heard\z/, count: 1, wait: 0)
     take_screenshot('08_first_comment_award')
+
+    # Exercise Redmine's real AJAX upload followed by project assignment.
+    # The files are synthetic and exist only in the disposable CI fixture.
+    image_title = /\AWhere's The "Truth"\?\z/
+    paperwork_title = /\APaperwork\z/
+    expect(page).to have_no_css(award, text: image_title, wait: 0)
+    expect(page).to have_no_css(award, text: paperwork_title, wait: 0)
+
+    files_path = "/projects/#{PROJECT_ID}/files"
+    upload_project_file = lambda do |path|
+      visit "#{files_path}/new"
+      attach_file 'attachments[dummy][file]', path
+      # Wait until Redmine's AJAX upload has returned a token, not merely
+      # until the browser has selected a local file.
+      expect(page).to have_css('.attachments_fields input.token[value]:not([value=""])', visible: :all)
+      within('form.tabular') { click_button 'Add' }
+      expect(page).to have_current_path(files_path)
+      expect(page).to have_css('table.list.files td.filename', text: File.basename(path), count: 1)
+    end
+
+    wait_for_award = lambda do |title|
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 12
+      loop do
+        visit '/achievements'
+        break if page.has_css?(award, text: title, wait: 0)
+        break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+        sleep 0.25
+      end
+      expect(page).to have_css(award, text: title, count: 1, wait: 0)
+    end
+
+    Dir.mktmpdir('e2e-attachments') do |dir|
+      image_path = File.join(dir, 'synthetic-picture.png')
+      document_path = File.join(dir, 'synthetic-paperwork.txt')
+      # Generate a valid, one-pixel RGB PNG without external fixtures.
+      chunk = ->(type, bytes) { [bytes.bytesize].pack('N') + type + bytes + [Zlib.crc32(type + bytes)].pack('N') }
+      signature = [137, 80, 78, 71, 13, 10, 26, 10].pack('C*')
+      header = [1, 1, 8, 2, 0, 0, 0].pack('NNCCCCC')
+      pixels = Zlib::Deflate.deflate([0, 30, 120, 210].pack('C*'))
+      File.binwrite(image_path, signature + chunk.call('IHDR', header) + chunk.call('IDAT', pixels) + chunk.call('IEND', ''))
+      File.write(document_path, "Synthetic paperwork fixture\n")
+
+      upload_project_file.call(image_path)
+      take_screenshot('09_project_picture_uploaded')
+      wait_for_award.call(image_title)
+      expect(page).to have_no_css(award, text: paperwork_title, wait: 0)
+      take_screenshot('10_picture_award')
+
+      upload_project_file.call(document_path)
+      expect(page).to have_css('table.list.files td.filename', text: File.basename(image_path), count: 1)
+      take_screenshot('11_project_document_uploaded')
+      wait_for_award.call(paperwork_title)
+      visit '/achievements'
+      expect(page).to have_css(award, text: image_title, count: 1, wait: 0)
+      expect(page).to have_css(award, text: paperwork_title, count: 1, wait: 0)
+      take_screenshot('12_attachment_awards')
+    end
 
     puts "\n  All phases passed"
   end
