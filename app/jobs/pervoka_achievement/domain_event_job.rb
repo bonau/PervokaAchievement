@@ -5,7 +5,7 @@ module PervokaAchievement
     queue_as :default
 
     def perform(event_name, facts)
-      return unless %w[journal.created attachment.saved].include?(event_name)
+      return unless %w[journal.created attachment.saved time_entry.created wiki.updated].include?(event_name)
 
       # Serialize awards for the same actor, including re-deliveries.
       # Redmine's User#lock! locks the account, not the database row.
@@ -22,6 +22,10 @@ module PervokaAchievement
         when 'attachment.saved'
           AttachAPictureAchievement.check_attachment(actor, eligible: facts.fetch('image_in_project'))
           PaperworkAchievement.check_attachment(actor, eligible: facts.fetch('paperwork_eligible'))
+        when 'time_entry.created'
+          TimeTrackerAchievement.check_actor(actor)
+        when 'wiki.updated'
+          WikiEditorAchievement.check_actor(actor)
         end
       end
     end

@@ -31,6 +31,19 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
     expect(user.achievements.where(type: 'PaperworkAchievement').count).to eq(1)
   end
 
+  it 'awards time and wiki achievements to the captured actor, not the current user' do
+    other = User.find(1)
+    allow(User).to receive(:current).and_return(other)
+    payload = { 'actor_id' => user.id }
+    2.times { described_class.perform_now('time_entry.created', payload) }
+    2.times { described_class.perform_now('wiki.updated', payload) }
+
+    expect(user.achievements.where(type: 'TimeTrackerAchievement').count).to eq(1)
+    expect(user.achievements.where(type: 'WikiEditorAchievement').count).to eq(1)
+    expect(other.awarded?(TimeTrackerAchievement)).to be(false)
+    expect(other.awarded?(WikiEditorAchievement)).to be(false)
+  end
+
   it 'ignores an event without a registered handler' do
     expect(User).not_to receive(:lock)
     described_class.perform_now('unexpected.event', facts)

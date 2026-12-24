@@ -33,5 +33,32 @@ module PervokaAchievement
     rescue StandardError => error
       Rails.logger.error("PervokaAchievement attachment.saved enqueue failed (attachment=#{attachment.id}, #{error.class})")
     end
+    # TimeTracker historically awards the user whose time is logged, not
+    # the author who entered it or the current request user.
+    def self.time_entry_created(time_entry)
+      return unless time_entry.user_id
+
+      DomainEventJob.perform_later('time_entry.created', {
+        'actor_id' => time_entry.user_id,
+        'subject_id' => time_entry.id,
+        'occurred_at' => time_entry.created_on.iso8601
+      })
+    rescue StandardError => error
+      Rails.logger.error("PervokaAchievement time_entry.created enqueue failed (time_entry=#{time_entry.id}, #{error.class})")
+    end
+
+    # Preserve the legacy after_save behavior: the first save and subsequent
+    # committed edits qualify. Do not serialize wiki text or edit comments.
+    def self.wiki_updated(wiki_content)
+      return unless wiki_content.author_id
+
+      DomainEventJob.perform_later('wiki.updated', {
+        'actor_id' => wiki_content.author_id,
+        'subject_id' => wiki_content.id,
+        'occurred_at' => wiki_content.updated_on.iso8601
+      })
+    rescue StandardError => error
+      Rails.logger.error("PervokaAchievement wiki.updated enqueue failed (wiki_content=#{wiki_content.id}, #{error.class})")
+    end
   end
 end
