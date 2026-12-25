@@ -36,6 +36,8 @@ RSpec.describe 'Achievement Unlock Flow' do
     fill_in 'project_identifier', with: PROJECT_ID
 
     check 'project_enabled_module_names_files'
+    check 'project_enabled_module_names_time_tracking'
+    check 'project_enabled_module_names_wiki'
 
     # Check all available tracker checkboxes (Redmine may not check them by default)
     all('input[name="project[tracker_ids][]"]').each { |cb| cb.set(true) }
@@ -181,10 +183,10 @@ RSpec.describe 'Achievement Unlock Flow' do
       expect(page).to have_css('table.list.files td.filename', text: File.basename(path), count: 1)
     end
 
-    wait_for_award = lambda do |title|
+    wait_for_award = lambda do |title, dashboard_path = '/achievements'|
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 12
       loop do
-        visit '/achievements'
+        visit dashboard_path
         break if page.has_css?(award, text: title, wait: 0)
         break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
 
@@ -219,6 +221,113 @@ RSpec.describe 'Achievement Unlock Flow' do
       expect(page).to have_css(award, text: paperwork_title, count: 1, wait: 0)
       take_screenshot('12_attachment_awards')
     end
+
+    # Use a genuine ordinary project member, with Redmine's default Developer
+    # role. Sign out of admin before performing the member's wiki edit.
+    puts "\n  Phase 13: Time entry owner"
+    editor_login = 'e2e_editor'
+    editor_password = 'SyntheticEditor123!'
+    visit '/users/new'
+    fill_in 'user_login', with: editor_login
+    fill_in 'user_firstname', with: 'E2E'
+    fill_in 'user_lastname', with: 'Editor'
+    fill_in 'user_mail', with: 'e2e-editor@example.invalid'
+    fill_in 'user_password', with: editor_password
+    fill_in 'user_password_confirmation', with: editor_password
+    uncheck 'user_must_change_passwd'
+    within('form#new_user') { click_button 'Create', exact: true }
+    expect(page).to have_current_path(%r{\A/users/\d+/edit\z})
+    editor_id = page.current_path.split('/')[2]
+    editor_profile = "/achievements/#{editor_id}"
+
+    visit "/projects/#{PROJECT_ID}/settings?tab=members"
+    click_link 'New member'
+    within('#ajax-modal') do
+      find("#principals input[name='membership[user_ids][]'][value='#{editor_id}']").set(true)
+      find('.roles-selection label', text: /\ADeveloper\z/).find('input').set(true)
+      find('#member-add-submit').click
+    end
+    expect(page).to have_css("table.members tr.member td.name a[href='/users/#{editor_id}']")
+    expect(page).to have_css('table.members td.roles', text: 'Developer')
+
+    time_title = /\ATime Keeper\z/
+    wiki_title = /\AKnowledge Keeper\z/
+    visit editor_profile
+    expect(page).to have_content('Knowledge Keeper')
+    expect(page).to have_no_css(award, text: time_title, wait: 0)
+    expect(page).to have_no_css(award, text: wiki_title, wait: 0)
+    visit '/achievements'
+    expect(page).to have_no_css(award, text: time_title, wait: 0)
+    expect(page).to have_no_css(award, text: wiki_title, wait: 0)
+
+    visit "/projects/#{PROJECT_ID}/time_entries/new"
+    find("#time_entry_user_id option[value='#{editor_id}']").select_option
+    fill_in 'time_entry_hours', with: '1.25'
+    fill_in 'time_entry_comments', with: 'Synthetic time for project member'
+    select 'Development', from: 'time_entry_activity_id'
+    within('form#new_time_entry') { click_button 'Create', exact: true }
+    expect(page).to have_current_path("/projects/#{PROJECT_ID}/time_entries")
+    within(find('table.time-entries tr.time-entry', text: 'Synthetic time for project member')) do
+      expect(page).to have_css("td.user a[href='/users/#{editor_id}']")
+    end
+    take_screenshot('13_time_logged_for_member')
+    wait_for_award.call(time_title, editor_profile)
+    visit editor_profile
+    expect(page).to have_css(award, text: time_title, count: 1, wait: 0)
+    expect(page).to have_no_css(award, text: wiki_title, wait: 0)
+    take_screenshot('14_member_time_award')
+    visit '/achievements'
+    expect(page).to have_no_css(award, text: time_title, wait: 0)
+
+    puts "\n  Phase 14: Wiki creation and edit by different actors"
+    wiki_path = "/projects/#{PROJECT_ID}/wiki/E2E_Achievement_Wiki"
+    visit "#{wiki_path}/edit"
+    fill_in 'content_text', with: 'Synthetic original wiki content'
+    fill_in 'content_comments', with: 'Initial wiki revision'
+    within('#wiki_form') { click_button 'Save' }
+    expect(page).to have_css('.wiki-page', text: 'Synthetic original wiki content')
+    take_screenshot('15_wiki_created')
+    wait_for_award.call(wiki_title)
+
+    visit editor_profile
+    expect(page).to have_no_css(award, text: wiki_title, wait: 0)
+    # Use Redmine's regular logout form so the remote standalone browser
+    # needs only one session, including on mobile.
+    visit '/logout'
+    click_button 'Sign out'
+    login_as(editor_login, editor_password)
+    expect(page).to have_link('Sign out', visible: :all)
+    visit "#{wiki_path}/edit"
+    fill_in 'content_text', with: 'Synthetic wiki content revised by member'
+    fill_in 'content_comments', with: 'Member wiki revision'
+    within('#wiki_form') { click_button 'Save' }
+    expect(page).to have_css('.wiki-page', text: 'Synthetic wiki content revised by member')
+    take_screenshot('16_wiki_edited_by_member')
+    visit '/logout'
+    click_button 'Sign out'
+    login_as(ADMIN_USER, NEW_ADMIN_PASS)
+    expect(page).to have_link('Sign out', visible: :all)
+
+    # A persisted revision plus the recipient profile proves the edit was
+    # attributed to the actual editor, rather than the original author.
+    visit "#{wiki_path}/history"
+    expect(page).to have_css('table.wiki-page-versions tr.wiki-page-version', count: 2)
+    within(find('tr.wiki-page-version', text: 'Member wiki revision')) do
+      expect(page).to have_css("td.author a[href='/users/#{editor_id}']")
+    end
+    within(find('tr.wiki-page-version', text: 'Initial wiki revision')) do
+      expect(page).to have_css('td.author a[href^="/users/"]')
+      expect(page).to have_no_css("td.author a[href='/users/#{editor_id}']")
+    end
+    take_screenshot('17_wiki_revision_history')
+    wait_for_award.call(wiki_title, editor_profile)
+    visit editor_profile
+    expect(page).to have_css(award, text: time_title, count: 1, wait: 0)
+    expect(page).to have_css(award, text: wiki_title, count: 1, wait: 0)
+    take_screenshot('18_member_time_and_wiki_awards')
+    visit '/achievements'
+    expect(page).to have_no_css(award, text: time_title, wait: 0)
+    expect(page).to have_css(award, text: wiki_title, count: 1, wait: 0)
 
     puts "\n  All phases passed"
   end
