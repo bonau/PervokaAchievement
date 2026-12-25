@@ -292,9 +292,11 @@ RSpec.describe 'Achievement Unlock Flow' do
     visit editor_profile
     expect(page).to have_no_css(award, text: wiki_title, wait: 0)
     # Use Redmine's regular logout form so the remote standalone browser
-    # needs only one session, including on mobile.
+    # needs only one session, including on mobile. Wait for the signed-out
+    # page before issuing a new login request.
     visit '/logout'
     click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
     login_as(editor_login, editor_password)
     expect(page).to have_link('Sign out', visible: :all)
     visit "#{wiki_path}/edit"
@@ -305,6 +307,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     take_screenshot('16_wiki_edited_by_member')
     visit '/logout'
     click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
     login_as(ADMIN_USER, NEW_ADMIN_PASS)
     expect(page).to have_link('Sign out', visible: :all)
 
