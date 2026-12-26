@@ -73,6 +73,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  post-release-security:
+    name: Scan the published release
+    needs: create-release
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/codeql.yml
+
   publish-docker:
     name: Publish Docker Image
     runs-on: ubuntu-latest

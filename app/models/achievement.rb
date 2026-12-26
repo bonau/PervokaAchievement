@@ -86,6 +86,10 @@ class Achievement < ActiveRecord::Base
   end
 
   def self.check_conditions_for(user, *args, &block)
+    check_conditions_for_actor(user, *args, &block)
+  end
+
+  def self.check_conditions_for_actor(user, *args)
     return unless AchievementSetting.enabled?(self)
     if user and !user.awarded?(self) and yield(user, *args)
       user.award(self)

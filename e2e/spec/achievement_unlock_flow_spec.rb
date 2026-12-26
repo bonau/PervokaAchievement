@@ -1,4 +1,6 @@
 require_relative 'e2e_helper'
+require 'tmpdir'
+require 'zlib'
 
 RSpec.describe 'Achievement Unlock Flow' do
   ADMIN_USER = 'admin'
@@ -22,7 +24,7 @@ RSpec.describe 'Achievement Unlock Flow' do
       find('input[type="submit"]').click
     end
 
-    expect(page).to have_link('Sign out')
+    expect(page).to have_link('Sign out', visible: :all)
     take_screenshot('01_admin_logged_in')
     puts "    Admin logged in"
 
@@ -32,6 +34,10 @@ RSpec.describe 'Achievement Unlock Flow' do
     visit '/projects/new'
     fill_in 'project_name', with: PROJECT_NAME
     fill_in 'project_identifier', with: PROJECT_ID
+
+    check 'project_enabled_module_names_files'
+    check 'project_enabled_module_names_time_tracking'
+    check 'project_enabled_module_names_wiki'
 
     # Check all available tracker checkboxes (Redmine may not check them by default)
     all('input[name="project[tracker_ids][]"]').each { |cb| cb.set(true) }
@@ -51,6 +57,7 @@ RSpec.describe 'Achievement Unlock Flow' do
 
     # Redirected to issue show page; achievement was awarded in after_save
     expect(page).to have_content('My very first issue')
+    issue_path = page.current_path
     take_screenshot('03_issue_created')
     puts "    Issue created"
 
@@ -86,8 +93,90 @@ RSpec.describe 'Achievement Unlock Flow' do
     score = find('.score_value').text.to_i
     expect(score).to be > 0
 
+    if ENV['E2E_VIEWPORT'] == 'narrow'
+      expect(page.evaluate_script('window.matchMedia("(max-width: 480px)").matches')).to eq(true)
+    end
     take_screenshot('05_achievements_dashboard')
     puts "    Dashboard OK — Hello World unlocked, score: #{score}"
+
+    # Measure actual computed colors in Chrome, not just CSS literals.
+    # The points badge uses a translucent background; compose its layers
+    # over the real card background. Informational text must not be faded.
+    within('.achievement_visibility_setting') do
+      check 'public_profile'
+      click_button 'Save'
+    end
+    expect(page).to have_css('.achievement_visibility_setting .hint a')
+    contrast = page.evaluate_script(<<~'JS')
+      (() => {
+        const selectors = [
+          '.achievement_entry.unlocked h3', '.achievement_entry.unlockable h3',
+          '.achievement_entry.unlocked h4', '.achievement_entry.unlockable h4',
+          '.achievement_entry.unlocked p', '.achievement_entry.unlockable p',
+          '.achievement_entry.unlocked .date',
+          '.achievement_entry.unlocked .achievement_points',
+          '.achievement_entry.unlockable .achievement_points',
+          '.achievement_entry.unlocked .achievement_tier',
+          '.achievement_entry.unlockable .achievement_tier',
+          '.achievement_entry.unlockable .tier_bronze',
+          '.achievement_entry.unlockable .tier_silver',
+          '.achievement_entry.unlockable .tier_gold',
+          '.achievement_entry.unlocked .achievement_tag',
+          '.achievement_entry.unlockable .achievement_tag',
+          '.achievement_score_banner .score_label',
+          '.achievement_score_banner .score_link a',
+          '.achievement_visibility_setting .hint',
+          '.achievement_visibility_setting .hint a'
+        ];
+        const parse = value => {
+          const channels = value.match(/[\d.]+/g).map(Number);
+          if (channels.length === 3) channels.push(1);
+          return channels;
+        };
+        const over = (fg, bg) => fg.slice(0, 3).map((v, i) =>
+          v * fg[3] + bg[i] * (1 - fg[3]));
+        const luminance = rgb => rgb.slice(0, 3).map(value => {
+          const s = value / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+        const ratio = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) /
+          (Math.min(luminance(a), luminance(b)) + 0.05);
+        return selectors.map(selector => {
+          const elements = [...document.querySelectorAll(selector)];
+          let minimum = Infinity;
+          let faded = false;
+          for (const element of elements) {
+            const layers = [];
+            let foundOpaque = false;
+            for (let node = element; node; node = node.parentElement) {
+              const style = getComputedStyle(node);
+              if (Number(style.opacity) !== 1) faded = true;
+              if (foundOpaque) continue;
+              const bg = parse(style.backgroundColor);
+              layers.unshift(bg);
+              foundOpaque = bg[3] === 1;
+            }
+            const background = layers.reduce((bg, layer) => over(layer, bg), [255, 255, 255]);
+            const foreground = over(parse(getComputedStyle(element).color), background);
+            minimum = Math.min(minimum, ratio(foreground, background));
+          }
+          return { selector, count: elements.length, minimum: Number.isFinite(minimum) ? minimum : null, faded };
+        });
+      })()
+    JS
+    contrast.each do |sample|
+      expect(sample['count']).to be > 0, "Missing contrast fixture: #{sample['selector']}"
+      expect(sample['faded']).to eq(false), "Faded information: #{sample['selector']}"
+      expect(sample['minimum']).to be >= 4.5, "Low text contrast: #{sample['selector']} (#{sample['minimum']})"
+    end
+    puts "    Dashboard minimum measured contrast: #{contrast.map { |sample| sample['minimum'] }.min.round(2)}:1"
+    take_screenshot('05a_dashboard_text_contrast')
+    # Restore the disposable admin's default private profile before continuing.
+    within('.achievement_visibility_setting') do
+      uncheck 'public_profile'
+      click_button 'Save'
+    end
+    expect(page).to have_no_css('.achievement_visibility_setting .hint')
 
     # ── Phase 6: Leaderboard ──────────────────────────────────────────────
     puts "\n  Phase 6: Leaderboard"
@@ -111,8 +200,216 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page).to have_content('First Love')
     expect(page).to have_content('Problem Solver')
 
+    if ENV['E2E_VIEWPORT'] == 'narrow'
+      expect(page).to have_css('#achievement-settings-scroll[tabindex="0"]')
+      expect(page.evaluate_script(<<~JS)).to eq(true)
+        (() => {
+          const panel = document.getElementById('achievement-settings-scroll');
+          const root = document.documentElement;
+          if (panel.scrollWidth <= panel.clientWidth || root.scrollWidth > root.clientWidth + 2) return false;
+          panel.scrollLeft = panel.scrollWidth;
+          const canScroll = panel.scrollLeft > 0;
+          panel.scrollLeft = 0;
+          return canScroll;
+        })()
+      JS
+    end
     take_screenshot('07_admin_achievements')
     puts "    Admin settings page lists all achievements"
+
+    # Use the disposable installation's fresh actor and ensure issue creation
+    # itself did not award the comment achievement.
+    award = '.achievement_entry.unlocked h3'
+    visit '/achievements'
+    expect(page).to have_no_css(award, text: /\AVoice Heard\z/, wait: 0)
+
+    visit "#{issue_path}/edit"
+    fill_in 'issue_notes', with: 'One synthetic first comment'
+    within('#issue-form') { click_button 'Submit' }
+    expect(page).to have_content('One synthetic first comment')
+
+    # A new request is necessary because the award runs in ActiveJob.
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 12
+    loop do
+      visit '/achievements'
+      break if page.has_css?(award, text: /\AVoice Heard\z/, wait: 0)
+      break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      sleep 0.25
+    end
+
+    expect(page).to have_css(award, text: /\AVoice Heard\z/, count: 1, wait: 0)
+    visit '/achievements'
+    expect(page).to have_css(award, text: /\AVoice Heard\z/, count: 1, wait: 0)
+    take_screenshot('08_first_comment_award')
+
+    # Exercise Redmine's real AJAX upload followed by project assignment.
+    # The files are synthetic and exist only in the disposable CI fixture.
+    image_title = /\AWhere's The "Truth"\?\z/
+    paperwork_title = /\APaperwork\z/
+    expect(page).to have_no_css(award, text: image_title, wait: 0)
+    expect(page).to have_no_css(award, text: paperwork_title, wait: 0)
+
+    files_path = "/projects/#{PROJECT_ID}/files"
+    upload_project_file = lambda do |path|
+      visit "#{files_path}/new"
+      attach_file 'attachments[dummy][file]', path
+      # Wait until Redmine's AJAX upload has returned a token, not merely
+      # until the browser has selected a local file.
+      expect(page).to have_css('.attachments_fields input.token[value]:not([value=""])', visible: :all)
+      within('form.tabular') { click_button 'Add' }
+      expect(page).to have_current_path(files_path)
+      expect(page).to have_css('table.list.files td.filename', text: File.basename(path), count: 1)
+    end
+
+    wait_for_award = lambda do |title, dashboard_path = '/achievements'|
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 12
+      loop do
+        visit dashboard_path
+        break if page.has_css?(award, text: title, wait: 0)
+        break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+        sleep 0.25
+      end
+      expect(page).to have_css(award, text: title, count: 1, wait: 0)
+    end
+
+    Dir.mktmpdir('e2e-attachments') do |dir|
+      image_path = File.join(dir, 'synthetic-picture.png')
+      document_path = File.join(dir, 'synthetic-paperwork.txt')
+      # Generate a valid, one-pixel RGB PNG without external fixtures.
+      chunk = ->(type, bytes) { [bytes.bytesize].pack('N') + type + bytes + [Zlib.crc32(type + bytes)].pack('N') }
+      signature = [137, 80, 78, 71, 13, 10, 26, 10].pack('C*')
+      header = [1, 1, 8, 2, 0, 0, 0].pack('NNCCCCC')
+      pixels = Zlib::Deflate.deflate([0, 30, 120, 210].pack('C*'))
+      File.binwrite(image_path, signature + chunk.call('IHDR', header) + chunk.call('IDAT', pixels) + chunk.call('IEND', ''))
+      File.write(document_path, "Synthetic paperwork fixture\n")
+
+      upload_project_file.call(image_path)
+      take_screenshot('09_project_picture_uploaded')
+      wait_for_award.call(image_title)
+      expect(page).to have_no_css(award, text: paperwork_title, wait: 0)
+      take_screenshot('10_picture_award')
+
+      upload_project_file.call(document_path)
+      expect(page).to have_css('table.list.files td.filename', text: File.basename(image_path), count: 1)
+      take_screenshot('11_project_document_uploaded')
+      wait_for_award.call(paperwork_title)
+      visit '/achievements'
+      expect(page).to have_css(award, text: image_title, count: 1, wait: 0)
+      expect(page).to have_css(award, text: paperwork_title, count: 1, wait: 0)
+      take_screenshot('12_attachment_awards')
+    end
+
+    # Use a genuine ordinary project member, with Redmine's default Developer
+    # role. Sign out of admin before performing the member's wiki edit.
+    puts "\n  Phase 13: Time entry owner"
+    editor_login = 'e2e_editor'
+    editor_password = 'SyntheticEditor123!'
+    visit '/users/new'
+    fill_in 'user_login', with: editor_login
+    fill_in 'user_firstname', with: 'E2E'
+    fill_in 'user_lastname', with: 'Editor'
+    fill_in 'user_mail', with: 'e2e-editor@example.invalid'
+    fill_in 'user_password', with: editor_password
+    fill_in 'user_password_confirmation', with: editor_password
+    uncheck 'user_must_change_passwd'
+    within('form#new_user') { click_button 'Create', exact: true }
+    expect(page).to have_current_path(%r{\A/users/\d+/edit\z})
+    editor_id = page.current_path.split('/')[2]
+    editor_profile = "/achievements/#{editor_id}"
+
+    visit "/projects/#{PROJECT_ID}/settings?tab=members"
+    click_link 'New member'
+    within('#ajax-modal') do
+      find("#principals input[name='membership[user_ids][]'][value='#{editor_id}']").set(true)
+      find('.roles-selection label', text: /\ADeveloper\z/).find('input').set(true)
+      find('#member-add-submit').click
+    end
+    expect(page).to have_css("table.members tr.member td.name a[href='/users/#{editor_id}']")
+    expect(page).to have_css('table.members td.roles', text: 'Developer')
+
+    time_title = /\ATime Keeper\z/
+    wiki_title = /\AKnowledge Keeper\z/
+    visit editor_profile
+    expect(page).to have_content('Knowledge Keeper')
+    expect(page).to have_no_css(award, text: time_title, wait: 0)
+    expect(page).to have_no_css(award, text: wiki_title, wait: 0)
+    visit '/achievements'
+    expect(page).to have_no_css(award, text: time_title, wait: 0)
+    expect(page).to have_no_css(award, text: wiki_title, wait: 0)
+
+    visit "/projects/#{PROJECT_ID}/time_entries/new"
+    find("#time_entry_user_id option[value='#{editor_id}']").select_option
+    fill_in 'time_entry_hours', with: '1.25'
+    fill_in 'time_entry_comments', with: 'Synthetic time for project member'
+    select 'Development', from: 'time_entry_activity_id'
+    within('form#new_time_entry') { click_button 'Create', exact: true }
+    expect(page).to have_current_path("/projects/#{PROJECT_ID}/time_entries")
+    within(find('table.time-entries tr.time-entry', text: 'Synthetic time for project member')) do
+      expect(page).to have_css("td.user a[href='/users/#{editor_id}']")
+    end
+    take_screenshot('13_time_logged_for_member')
+    wait_for_award.call(time_title, editor_profile)
+    visit editor_profile
+    expect(page).to have_css(award, text: time_title, count: 1, wait: 0)
+    expect(page).to have_no_css(award, text: wiki_title, wait: 0)
+    take_screenshot('14_member_time_award')
+    visit '/achievements'
+    expect(page).to have_no_css(award, text: time_title, wait: 0)
+
+    puts "\n  Phase 14: Wiki creation and edit by different actors"
+    wiki_path = "/projects/#{PROJECT_ID}/wiki/E2E_Achievement_Wiki"
+    visit "#{wiki_path}/edit"
+    fill_in 'content_text', with: 'Synthetic original wiki content'
+    fill_in 'content_comments', with: 'Initial wiki revision'
+    within('#wiki_form') { click_button 'Save' }
+    expect(page).to have_css('.wiki-page', text: 'Synthetic original wiki content')
+    take_screenshot('15_wiki_created')
+    wait_for_award.call(wiki_title)
+
+    visit editor_profile
+    expect(page).to have_no_css(award, text: wiki_title, wait: 0)
+    # Use Redmine's regular logout form so the remote standalone browser
+    # needs only one session, including on mobile. Wait for the signed-out
+    # page before issuing a new login request.
+    visit '/logout'
+    click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
+    login_as(editor_login, editor_password)
+    expect(page).to have_link('Sign out', visible: :all)
+    visit "#{wiki_path}/edit"
+    fill_in 'content_text', with: 'Synthetic wiki content revised by member'
+    fill_in 'content_comments', with: 'Member wiki revision'
+    within('#wiki_form') { click_button 'Save' }
+    expect(page).to have_css('.wiki-page', text: 'Synthetic wiki content revised by member')
+    take_screenshot('16_wiki_edited_by_member')
+    visit '/logout'
+    click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
+    login_as(ADMIN_USER, NEW_ADMIN_PASS)
+    expect(page).to have_link('Sign out', visible: :all)
+
+    # A persisted revision plus the recipient profile proves the edit was
+    # attributed to the actual editor, rather than the original author.
+    visit "#{wiki_path}/history"
+    expect(page).to have_css('table.wiki-page-versions tr.wiki-page-version', count: 2)
+    within(find('tr.wiki-page-version', text: 'Member wiki revision')) do
+      expect(page).to have_css("td.author a[href='/users/#{editor_id}']")
+    end
+    within(find('tr.wiki-page-version', text: 'Initial wiki revision')) do
+      expect(page).to have_css('td.author a[href^="/users/"]')
+      expect(page).to have_no_css("td.author a[href='/users/#{editor_id}']")
+    end
+    take_screenshot('17_wiki_revision_history')
+    wait_for_award.call(wiki_title, editor_profile)
+    visit editor_profile
+    expect(page).to have_css(award, text: time_title, count: 1, wait: 0)
+    expect(page).to have_css(award, text: wiki_title, count: 1, wait: 0)
+    take_screenshot('18_member_time_and_wiki_awards')
+    visit '/achievements'
+    expect(page).to have_no_css(award, text: time_title, wait: 0)
+    expect(page).to have_css(award, text: wiki_title, count: 1, wait: 0)
 
     puts "\n  All phases passed"
   end

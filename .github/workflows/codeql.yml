@@ -1,6 +1,9 @@
 name: "CodeQL Analysis"
 
 on:
+  workflow_call:
+  release:
+    types: [published]
   push:
     branches: [ develop, master, main ]
   pull_request:
@@ -11,6 +14,7 @@ on:
 jobs:
   analyze:
     name: Analyze Code
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     permissions:
       actions: read

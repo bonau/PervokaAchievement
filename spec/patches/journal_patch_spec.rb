@@ -15,10 +15,29 @@ RSpec.describe PervokaAchievement::Patches::JournalPatch, type: :model do
     end
   end
 
-  describe 'after_create callback' do
-    it 'calls FirstCommentAchievement.check_conditions_for' do
-      expect(FirstCommentAchievement).to receive(:check_conditions_for)
+  describe 'committed journal events' do
+    it 'publishes facts without storing comment text in the job payload' do
+      expect(PervokaAchievement::DomainEventJob).to receive(:perform_later)
+        .with('journal.created', hash_including('actor_id' => user.id, 'notes_present' => true,
+                                               'notes_length' => 12))
+        .and_wrap_original do |_enqueue, _event, facts|
+          expect(facts.keys).to contain_exactly('actor_id', 'subject_id', 'occurred_at', 'notes_present', 'notes_length')
+        end
+
       Journal.create!(journalized: issue, user: user, notes: 'Test comment')
+    end
+
+    it 'does not publish when the journal creation rolls back' do
+      expect(PervokaAchievement::DomainEventJob).not_to receive(:perform_later)
+      Journal.transaction(requires_new: true) do
+        Journal.create!(journalized: issue, user: user, notes: 'Rolled back')
+        raise ActiveRecord::Rollback
+      end
+    end
+
+    it 'does not reject a committed journal when enqueue raises' do
+      allow(PervokaAchievement::DomainEventJob).to receive(:perform_later).and_raise('queue unavailable')
+      expect(Journal.create!(journalized: issue, user: user, notes: 'Still saved')).to be_persisted
     end
   end
 end

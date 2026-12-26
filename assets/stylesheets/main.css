@@ -66,8 +66,14 @@
 
 .achievement_entry.unlockable
 {
-  color: #767676;
+  color: #555;
   background: #FFF;
+}
+
+.achievement_entry h3,
+.achievement_entry h4
+{
+  color: inherit;
 }
 
 .achievement_entry h4
@@ -77,7 +83,7 @@
 
 .achievement_entry p
 {
-  color: #588C79;
+  color: #254D40;
 }
 
 .achievement_entry .date
@@ -96,12 +102,12 @@
   font-size: 85%;
   font-weight: bold;
   background: rgba(0, 0, 0, 0.1);
-  color: #555;
+  color: #333;
 }
 
 .achievement_entry.unlockable .achievement_points
 {
-  color: #767676;
+  color: #555;
 }
 
 /* Achievement tiers */
@@ -116,14 +122,12 @@
   font-weight: bold;
 }
 
-.achievement_tier.tier_bronze { background: #E8D5B7; color: #8B6914; }
-.achievement_tier.tier_silver { background: #D8DDE3; color: #5A6570; }
-.achievement_tier.tier_gold   { background: #FFF0B3; color: #9A7B00; }
+.achievement_tier.tier_bronze { background: #E8D5B7; color: #75540A; }
+.achievement_tier.tier_silver { background: #D8DDE3; color: #47525C; }
+.achievement_tier.tier_gold   { background: #FFF0B3; color: #775C00; }
 
-.achievement_entry.unlockable .achievement_tier
-{
-  opacity: 0.4;
-}
+/* Locked cards still display informational tiers and tags at full contrast.
+   The muted icon, white background and unlocked checkmark convey state. */
 
 /* Achievement tags */
 .achievement_tags
@@ -147,11 +151,6 @@
 .achievement_tag.tag_fun        { background: #FFF3CD; color: #856404; }
 .achievement_tag.tag_skill      { background: #E2D5F1; color: #4A235A; }
 .achievement_tag.tag_teamwork   { background: #FDDCDC; color: #721C24; }
-
-.achievement_entry.unlockable .achievement_tag
-{
-  opacity: 0.4;
-}
 
 /* Achievement progress */
 .achievement_progress
@@ -180,14 +179,14 @@
 
 .achievement_entry.unlockable .achievement_progress_fill
 {
-  background: #CCC;
+  background: #53776A;
 }
 
 .achievement_progress_text
 {
   font-size: 80%;
   margin-left: 0.3em;
-  color: #888;
+  color: #555;
 }
 
 /* Score banner */
@@ -212,7 +211,7 @@
 .achievement_score_banner .score_label
 {
   font-size: 1em;
-  color: #555;
+  color: #333;
 }
 
 .achievement_score_banner .score_link
@@ -220,6 +219,13 @@
   display: block;
   margin-top: 0.3em;
   font-size: 85%;
+}
+
+.achievement_score_banner .score_link a,
+.achievement_visibility_setting .hint a
+{
+  color: #184B3A;
+  text-decoration: underline;
 }
 
 /* Leaderboard */
@@ -259,7 +265,8 @@
 {
   margin-top: 0.5em;
   font-size: 90%;
-  color: #888;
+  color: #555;
+  overflow-wrap: anywhere;
 }
 
 /* Achievement toast notifications */
@@ -353,4 +360,10 @@
   float: right;
   font-size: 80%;
   color: #999;
+}
+
+/* Keep wide admin fields reachable without shifting the whole page. */
+.achievement-settings-scroll {
+  max-width: 100%;
+  overflow-x: auto;
 }
