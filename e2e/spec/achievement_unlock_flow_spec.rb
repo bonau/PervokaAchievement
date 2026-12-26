@@ -99,6 +99,85 @@ RSpec.describe 'Achievement Unlock Flow' do
     take_screenshot('05_achievements_dashboard')
     puts "    Dashboard OK — Hello World unlocked, score: #{score}"
 
+    # Measure actual computed colors in Chrome, not just CSS literals.
+    # The points badge uses a translucent background; compose its layers
+    # over the real card background. Informational text must not be faded.
+    within('.achievement_visibility_setting') do
+      check 'public_profile'
+      click_button 'Save'
+    end
+    expect(page).to have_css('.achievement_visibility_setting .hint a')
+    contrast = page.evaluate_script(<<~'JS')
+      (() => {
+        const selectors = [
+          '.achievement_entry.unlocked h3', '.achievement_entry.unlockable h3',
+          '.achievement_entry.unlocked h4', '.achievement_entry.unlockable h4',
+          '.achievement_entry.unlocked p', '.achievement_entry.unlockable p',
+          '.achievement_entry.unlocked .date',
+          '.achievement_entry.unlocked .achievement_points',
+          '.achievement_entry.unlockable .achievement_points',
+          '.achievement_entry.unlocked .achievement_tier',
+          '.achievement_entry.unlockable .achievement_tier',
+          '.achievement_entry.unlockable .tier_bronze',
+          '.achievement_entry.unlockable .tier_silver',
+          '.achievement_entry.unlockable .tier_gold',
+          '.achievement_entry.unlocked .achievement_tag',
+          '.achievement_entry.unlockable .achievement_tag',
+          '.achievement_score_banner .score_label',
+          '.achievement_score_banner .score_link a',
+          '.achievement_visibility_setting .hint',
+          '.achievement_visibility_setting .hint a'
+        ];
+        const parse = value => {
+          const channels = value.match(/[\d.]+/g).map(Number);
+          if (channels.length === 3) channels.push(1);
+          return channels;
+        };
+        const over = (fg, bg) => fg.slice(0, 3).map((v, i) =>
+          v * fg[3] + bg[i] * (1 - fg[3]));
+        const luminance = rgb => rgb.slice(0, 3).map(value => {
+          const s = value / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+        const ratio = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) /
+          (Math.min(luminance(a), luminance(b)) + 0.05);
+        return selectors.map(selector => {
+          const elements = [...document.querySelectorAll(selector)];
+          let minimum = Infinity;
+          let faded = false;
+          for (const element of elements) {
+            const layers = [];
+            let foundOpaque = false;
+            for (let node = element; node; node = node.parentElement) {
+              const style = getComputedStyle(node);
+              if (Number(style.opacity) !== 1) faded = true;
+              if (foundOpaque) continue;
+              const bg = parse(style.backgroundColor);
+              layers.unshift(bg);
+              foundOpaque = bg[3] === 1;
+            }
+            const background = layers.reduce((bg, layer) => over(layer, bg), [255, 255, 255]);
+            const foreground = over(parse(getComputedStyle(element).color), background);
+            minimum = Math.min(minimum, ratio(foreground, background));
+          }
+          return { selector, count: elements.length, minimum: Number.isFinite(minimum) ? minimum : null, faded };
+        });
+      })()
+    JS
+    contrast.each do |sample|
+      expect(sample['count']).to be > 0, "Missing contrast fixture: #{sample['selector']}"
+      expect(sample['faded']).to eq(false), "Faded information: #{sample['selector']}"
+      expect(sample['minimum']).to be >= 4.5, "Low text contrast: #{sample['selector']} (#{sample['minimum']})"
+    end
+    puts "    Dashboard minimum measured contrast: #{contrast.map { |sample| sample['minimum'] }.min.round(2)}:1"
+    take_screenshot('05a_dashboard_text_contrast')
+    # Restore the disposable admin's default private profile before continuing.
+    within('.achievement_visibility_setting') do
+      uncheck 'public_profile'
+      click_button 'Save'
+    end
+    expect(page).to have_no_css('.achievement_visibility_setting .hint')
+
     # ── Phase 6: Leaderboard ──────────────────────────────────────────────
     puts "\n  Phase 6: Leaderboard"
 

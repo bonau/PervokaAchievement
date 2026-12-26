@@ -4,7 +4,12 @@
    and run the browser acceptance flow with synthetic data. Review the dashboard,
    leaderboard, admin pages and toast at desktop and narrow widths. Background
    awards can appear on a subsequent request; verify the eventual award and that
-   refreshing does not repeat it. A failed or skipped run is not approval.
+   refreshing does not repeat it. Browser tests also measure rendered card text,
+   tier/tag labels, points and sharing hints against a 4.5:1
+   ordinary-text contrast target (default theme at both viewport widths). This
+   is a scoped regression check, not a full accessibility audit. Built-in
+   fixtures do not currently render progress-based achievements.
+   A failed or skipped run is not approval.
 2. After a stable GitHub Release is published, check CodeQL for the exact tag and
    review the dependency advisories and changed authorization, data access and
    input validation. The tag-driven publishing workflow calls CodeQL directly
