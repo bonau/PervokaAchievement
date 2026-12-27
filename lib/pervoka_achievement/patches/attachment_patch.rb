@@ -4,7 +4,7 @@ module PervokaAchievement
       extend ActiveSupport::Concern
 
       prepended do
-        after_save_commit :publish_attachment_achievement_event
+        after_save :publish_attachment_achievement_event
       end
 
       # Preserve callers that explicitly request the legacy synchronous check.

@@ -2,50 +2,39 @@ require File.expand_path('../../spec_helper', __FILE__)
 
 RSpec.describe PervokaAchievement::Patches::ProjectPatch, type: :model do
   fixtures :users, :projects
-
   let(:project) { Project.find(1) }
-  let(:user)    { User.find(2) }
+  let(:user) { User.find(2) }
+  let(:other) { User.find(1) }
+  let(:events) { [] }
 
-  before  { User.current = user }
-  after   { User.current = nil }
+  before do
+    User.current = user
+    allow(PervokaAchievement::DomainEventJob).to receive(:perform_later) { |name, facts| events << [name, facts] }
+  end
+  after { User.current = nil }
 
-  describe '#close' do
-    it 'triggers CloseProjectAchievement.check_conditions_for' do
-      expect(CloseProjectAchievement).to receive(:check_conditions_for).with(project)
-      project.close
-    end
-
-    it 'changes the project status to closed' do
-      project.close
-      project.reload
-      expect(project.status).to eq Project::STATUS_CLOSED
-    end
-
-    it 'returns the original close result' do
-      result = project.close
-      expect(result).to be_truthy
-    end
+  it 'preserves the original return and captures committed transitions for separate actors' do
+    expect(project.close).to be_truthy
+    expect(project.reload.status).to eq(Project::STATUS_CLOSED)
+    User.current = other
+    expect(project.reopen).to be_truthy
+    expect(project.reload.status).to eq(Project::STATUS_ACTIVE)
+    expect(events.map(&:first)).to eq(%w[project.closed project.reopened])
+    expect(events.map { |_, facts| facts['actor_id'] }).to eq([user.id, other.id])
+    2.times { events.each { |name, facts| PervokaAchievement::DomainEventJob.perform_now(name, facts) } }
+    expect(user.achievements.where(type: 'CloseProjectAchievement').count).to eq(1)
+    expect(other.achievements.where(type: 'ItMustBeKiddingAchievement').count).to eq(1)
+    expect(user.awarded?(ItMustBeKiddingAchievement)).to be(false)
+    expect(other.awarded?(CloseProjectAchievement)).to be(false)
   end
 
-  describe '#reopen' do
-    before do
-      project.update!(status: Project::STATUS_CLOSED)
+  it 'does not publish an operation rolled back by its caller' do
+    Project.transaction(requires_new: true) do
+      project.close
+      expect(events).to be_empty
+      raise ActiveRecord::Rollback
     end
-
-    it 'triggers ItMustBeKiddingAchievement.check_conditions_for' do
-      expect(ItMustBeKiddingAchievement).to receive(:check_conditions_for).with(project)
-      project.reopen
-    end
-
-    it 'changes the project status to active' do
-      project.reopen
-      project.reload
-      expect(project.status).to eq Project::STATUS_ACTIVE
-    end
-
-    it 'returns the original reopen result' do
-      result = project.reopen
-      expect(result).to be_truthy
-    end
+    expect(events).to be_empty
+    expect(project.reload.status).to eq(Project::STATUS_ACTIVE)
   end
 end

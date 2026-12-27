@@ -1,0 +1,31 @@
+module PervokaAchievement
+  # A distinct transaction participant for every captured save, not for every
+  # model instance. Rails 6.1 and 7.2 both promote transaction records from
+  # committed savepoints to their parent and discard rolled-back savepoints.
+  # This avoids losing facts from multiple saves or different actors sharing
+  # one outer transaction. No persistent event table is required.
+  class CommittedEvent
+    def initialize(name, facts)
+      @name = name
+      @facts = facts.freeze
+    end
+
+    def trigger_transactional_callbacks?
+      true
+    end
+
+    def before_committed!; end
+
+    def committed!(should_run_callbacks: true)
+      return unless should_run_callbacks
+
+      job = DomainEventJob.perform_later(@name, @facts)
+      Rails.logger.error("PervokaAchievement #{@name} enqueue unsuccessful") unless job
+    rescue StandardError => error
+      # Never disclose payload data or fail the already-committed operation.
+      Rails.logger.error("PervokaAchievement #{@name} enqueue failed (#{error.class})")
+    end
+
+    def rolledback!(**_options); end
+  end
+end

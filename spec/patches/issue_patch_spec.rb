@@ -1,105 +1,104 @@
 require File.expand_path('../../spec_helper', __FILE__)
+require 'active_support/testing/time_helpers'
 
 RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
+  include ActiveSupport::Testing::TimeHelpers
   fixtures :users, :projects, :issues, :trackers, :issue_statuses,
            :projects_trackers, :enumerations, :issue_categories,
            :roles, :members, :member_roles, :enabled_modules
 
   let(:issue) { Issue.find(1) }
-  let(:user)  { User.find(2) }
+  let(:user) { User.find(2) }
+  let(:other) { User.find(1) }
+  let(:events) { [] }
+  before do
+    User.current = user
+    allow(PervokaAchievement::DomainEventJob).to receive(:perform_later) { |name, facts| events << [name, facts] }
+  end
+  after { User.current = nil }
 
-  describe '#check_achievement' do
-    it 'is defined on Issue' do
-      expect(issue).to respond_to(:check_achievement)
-    end
-
-    it 'delegates to FirstLoveAchievement.check_conditions_for when assigned_to_id changed' do
-      issue.assigned_to = user
-      issue.save!
-      expect(FirstLoveAchievement).to receive(:check_conditions_for).with(user)
-      issue.check_achievement
-    end
-
-    it 'skips check when assigned_to_id did not change' do
-      issue.save!
-      expect(FirstLoveAchievement).not_to receive(:check_conditions_for)
-      issue.update!(subject: 'Updated subject')
-    end
-
-    it 'handles nil assigned_to without raising' do
-      issue.assigned_to = nil
-      issue.save!
-      expect { issue.check_achievement }.not_to raise_error
-    end
-
-    it 'handles Group assigned_to without raising' do
-      group = Group.create!(lastname: 'TestGroup')
-      issue.assigned_to = group
-      allow(issue).to receive(:saved_change_to_assigned_to_id?).and_return(true)
-      expect { issue.check_achievement }.not_to raise_error
-    end
+  it 'retains explicit synchronous checks' do
+    allow(issue).to receive(:saved_change_to_assigned_to_id?).and_return(true)
+    allow(issue).to receive(:assigned_to).and_return(user)
+    expect(FirstLoveAchievement).to receive(:check_conditions_for).with(user)
+    issue.check_achievement
   end
 
-  describe '#check_achievement for new issue creation' do
-    let(:priority) { IssuePriority.first }
-
-    it 'calls CreateFirstIssueAchievement.check_conditions_for on new issue' do
-      expect(CreateFirstIssueAchievement).to receive(:check_conditions_for)
-      Issue.create!(
-        project_id: 1, tracker_id: 1, subject: 'New Issue',
-        author_id: user.id, status_id: 1, priority: priority
-      )
-    end
-
-    it 'does not call CreateFirstIssueAchievement on existing issue update' do
-      expect(CreateFirstIssueAchievement).not_to receive(:check_conditions_for)
-      issue.update!(subject: 'Updated subject')
-    end
-
-    it 'calls BugHunterAchievement.check_conditions_for on new issue' do
-      expect(BugHunterAchievement).to receive(:check_conditions_for)
-      Issue.create!(
-        project_id: 1, tracker_id: 1, subject: 'Bug Report',
-        author_id: user.id, status_id: 1, priority: priority
-      )
-    end
+  it 'captures creation and assignment for the distinct recipient, and no content' do
+    new_issue = Issue.create!(project_id: 1, tracker_id: 1, subject: 'Synthetic secret',
+                              author_id: user.id, assigned_to_id: user.id,
+                              status_id: 1, priority: IssuePriority.first)
+    expect(events).to include(['issue.created', hash_including('actor_id' => user.id,
+      'subject_id' => new_issue.id, 'first_issue' => true, 'bug' => true)])
+    expect(events).to include(['issue.assigned', hash_including('actor_id' => user.id, 'first_love' => true)])
+    expect(events).to include(['issue.self_assigned', hash_including('actor_id' => user.id)])
+    expect(events.inspect).not_to include('Synthetic secret')
   end
 
-  describe '#check_achievement for issue status change to closed' do
-    let(:priority) { IssuePriority.first }
-    let(:closed_status) { IssueStatus.where(is_closed: true).first }
-
-    it 'calls ResolveFirstIssueAchievement.check_conditions_for when status changes to closed' do
-      issue = Issue.create!(
-        project_id: 1, tracker_id: 1, subject: 'Resolve Test',
-        author_id: user.id, status_id: 1, priority: priority
-      )
-      issue.reload
-      expect(ResolveFirstIssueAchievement).to receive(:check_conditions_for).with(issue)
-      issue.update!(status: closed_status)
+  it 'captures the save actor and time even for ordinary updates' do
+    travel_to(Time.zone.local(2026, 12, 21, 21, 59)) do
+      issue.update!(subject: 'Ordinary edit before night')
     end
-
-    it 'calls SpeedRunnerAchievement.check_conditions_for when status changes to closed' do
-      issue = Issue.create!(
-        project_id: 1, tracker_id: 1, subject: 'Speed Test',
-        author_id: user.id, status_id: 1, priority: priority
-      )
-      issue.reload
-      expect(SpeedRunnerAchievement).to receive(:check_conditions_for).with(issue)
-      issue.update!(status: closed_status)
+    expect(events.map(&:first)).not_to include('issue.saved')
+    travel_to(Time.zone.local(2026, 12, 21, 22, 0)) do
+      Issue.transaction do
+        issue.update!(subject: 'Night edit')
+        expect(events).to be_empty
+        User.current = other
+        issue.update!(subject: 'Second actor edit')
+        expect(events).to be_empty
+      end
     end
-
-    it 'does not call ResolveFirstIssueAchievement when status does not change' do
-      expect(ResolveFirstIssueAchievement).not_to receive(:check_conditions_for)
-      issue.update!(subject: 'No status change')
-    end
+    saved = events.select { |name, _| name == 'issue.saved' }
+    expect(saved.map { |_, facts| facts['actor_id'] }).to eq([user.id, other.id])
+    expect(saved.all? { |_, facts| facts['night_owl'] && !facts['weekend_warrior'] }).to be(true)
   end
 
-  describe 'after_save callback' do
-    it 'calls check_achievement on save' do
-      expect(issue).to receive(:check_achievement).at_least(:once)
-      issue.assigned_to = user
-      issue.save!
+  it 'does not publish rolled back inner or outer saves' do
+    travel_to(Time.zone.local(2026, 12, 26, 23, 0)) do
+      Issue.transaction(requires_new: true) do
+        issue.update!(subject: 'Outer rollback')
+        Issue.transaction(requires_new: true) do
+          issue.update!(subject: 'Inner commit')
+        end
+        raise ActiveRecord::Rollback
+      end
+      expect(events).to be_empty
+      Issue.transaction do
+        Issue.transaction(requires_new: true) do
+          issue.update!(subject: 'Inner rollback')
+          raise ActiveRecord::Rollback
+        end
+        issue.reload.update!(subject: 'Committed weekend')
+      end
+    end
+    expect(events.count { |name, _| name == 'issue.saved' }).to eq(1)
+    expect(events.last.last).to include('weekend_warrior' => true, 'night_owl' => true)
+  end
+
+  it 'captures close facts at the transition, not when the job runs' do
+    closed = IssueStatus.where(is_closed: true).first
+    open_status = IssueStatus.where(is_closed: false).first
+    travel_to(Time.zone.local(2026, 12, 21, 12, 0)) do
+      issue.update_columns(created_on: Time.current - 23.hours - 59.minutes,
+                           status_id: open_status.id, start_date: nil, due_date: Date.current)
+      issue.reload.update!(status: closed)
+      issue.update!(status: open_status)
+    end
+    name, payload = events.find { |event, _| event == 'issue.closed' }
+    expect(payload).to include('actor_id' => user.id, 'speed_runner' => true,
+                               'early_bird' => true, 'long_haul' => false)
+    expect(issue.reload.closed?).to be(false)
+    User.current = other
+    2.times { PervokaAchievement::DomainEventJob.perform_now(name, payload) }
+    expect(user.achievements.where(type: 'SpeedRunnerAchievement').count).to eq(1)
+    expect(other.awarded?(SpeedRunnerAchievement)).to be(false)
+  end
+
+  it 'does not reject committed saves when enqueue raises' do
+    allow(PervokaAchievement::DomainEventJob).to receive(:perform_later).and_raise('queue unavailable')
+    travel_to(Time.zone.local(2026, 12, 26, 12, 0)) do
+      expect(issue.update!(subject: 'Still saved')).to be(true)
     end
   end
 end

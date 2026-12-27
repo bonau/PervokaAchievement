@@ -4,7 +4,7 @@ module PervokaAchievement
       extend ActiveSupport::Concern
 
       prepended do
-        after_save_commit :publish_wiki_achievement_event
+        after_save :publish_wiki_achievement_event
       end
 
       # Keep the legacy synchronous entry point for external callers.

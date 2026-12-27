@@ -4,7 +4,7 @@ module PervokaAchievement
       extend ActiveSupport::Concern
 
       prepended do
-        after_create_commit :publish_time_entry_achievement_event
+        after_create :publish_time_entry_achievement_event
       end
 
       # Keep the legacy synchronous entry point for external callers.

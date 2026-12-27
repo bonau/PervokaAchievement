@@ -4,7 +4,7 @@ module PervokaAchievement
       extend ActiveSupport::Concern
 
       prepended do
-        after_create_commit :publish_achievement_event
+        after_create :publish_achievement_event
       end
 
       # Compatibility for callers using the old synchronous hook explicitly.

@@ -2,6 +2,18 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [1.1.0]
+
+### Changed
+- Dispatch the 21 built-in achievements through committed domain events and ActiveJob, retaining the existing REST and plugin APIs.
+- Preserve action-time recipients and eligibility, including repeated saves within a transaction; queue failures do not roll back Redmine operations.
+- Improve responsive achievement cards and administration table scrolling, text contrast and keyboard access.
+- Update release actions to Node 24 and scan published releases with CodeQL.
+
+### Notes
+- Uses the site's configured ActiveJob adapter. The transient queue is not a durable event log; an enqueue outage can miss an award.
+- Existing synchronous achievement checks remain available for compatibility. Rules administration is unchanged.
+
 ## [1.0.0] - 2026-04-06
 
 ### Added

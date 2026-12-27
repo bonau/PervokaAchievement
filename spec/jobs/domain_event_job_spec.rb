@@ -44,6 +44,26 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
     expect(other.awarded?(WikiEditorAchievement)).to be(false)
   end
 
+  it 'evaluates fixed snapshot handlers and honors disabled achievements' do
+    other = User.find(1)
+    allow(User).to receive(:current).and_return(other)
+    payload = { 'actor_id' => user.id }
+    AchievementSetting.create!(achievement_type: 'BugHunterAchievement', enabled: false)
+    2.times do
+      described_class.perform_now('issue.created', payload.merge('first_issue' => true, 'bug' => true, 'multi_tracker' => true))
+      described_class.perform_now('issue.closed', payload.merge('speed_runner' => false, 'early_bird' => true,
+        'long_haul' => true, 'priority_expert' => true))
+      described_class.perform_now('issue.saved', payload.merge('night_owl' => true, 'weekend_warrior' => true))
+    end
+    %w[CreateFirstIssueAchievement MultiTrackerAchievement ResolveFirstIssueAchievement EarlyBirdAchievement
+       LongHaulAchievement PriorityExpertAchievement NightOwlAchievement WeekendWarriorAchievement].each do |type|
+      expect(user.achievements.where(type: type).count).to eq(1)
+      expect(other.achievements.where(type: type)).to be_empty
+    end
+    expect(user.awarded?(BugHunterAchievement)).to be(false)
+    expect(user.awarded?(SpeedRunnerAchievement)).to be(false)
+  end
+
   it 'ignores an event without a registered handler' do
     expect(User).not_to receive(:lock)
     described_class.perform_now('unexpected.event', facts)
