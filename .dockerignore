@@ -28,3 +28,9 @@ docker-compose.yml
 # Temporary files
 tmp/
 temp/
+
+# Local configuration must never enter an image layer.
+.env
+.env.*
+**/.env
+**/.env.*

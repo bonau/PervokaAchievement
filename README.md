@@ -52,11 +52,38 @@ Restart Redmine and you're done.
 
 ## Docker
 
+The Compose quickstart is intended for local use. Create unique values once
+in a private local environment file (do not commit it). For a **new**
+installation only:
+
 ```bash
-docker-compose up -d
+umask 077
+if [ ! -e .env ]; then
+  (set -C; printf 'PERVOKA_DB_PASSWORD=%s\nREDMINE_SECRET_KEY_BASE=%s\n' \
+    "$(openssl rand -hex 32)" "$(openssl rand -hex 64)" > .env)
+fi
+docker compose up -d --build
 ```
 
-Visit `http://localhost:3000` (default credentials: admin / admin).
+Visit `http://localhost:3000`. Complete Redmine's initial administrator
+password change before normal use. The default bind is loopback; for a
+deliberate remote deployment, set `REDMINE_BIND_ADDRESS` to an appropriate
+host address and configure a trusted HTTPS reverse proxy, access controls,
+and a firewall. Never expose the initial setup publicly.
+
+**Upgrading an existing installation:** do not run the new-install secret
+generation instructions over existing configuration. Back up your database,
+files and configuration; supply your existing database password and
+application secret before updating. PostgreSQL initializes its database
+password only for a new data directory; changing the environment variable
+alone does not rotate an existing role password. If you need to rotate it,
+coordinate the change to the actual database role with Redmine's new
+credential during maintenance. Plan application-secret rotation separately:
+it invalidates existing sessions and may affect data protected with the old
+key. Review the Redmine version's guidance and retain a recovery backup.
+Do not delete volumes to perform an upgrade. The new default loopback bind
+may require explicit configuration if you previously used remote access.
+
 
 ## Creating a New Achievement
 

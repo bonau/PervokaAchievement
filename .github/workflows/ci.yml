@@ -168,8 +168,9 @@ jobs:
         continue-on-error: true
 
   docker-build:
-    name: Docker Build Test
+    name: Docker Build and Boot Test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     
     steps:
       - name: Checkout Plugin
@@ -178,17 +179,60 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.0.0
 
+      - name: Synthetic build-context exclusion check
+        run: printf 'PERVOKA_BUILD_TEST=synthetic-only\n' > .env
+
       - name: Build Docker Image
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           push: false
+          load: true
           tags: pervoka-achievement:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Test Docker Image
+      - name: Verify safe Compose configuration and boot disposable instance
+        shell: bash
         run: |
-          docker compose version
-          echo "Docker image built successfully"
+          set -euo pipefail
+          # Fail closed for either missing value; do not print rendered secrets.
+          if env -u PERVOKA_DB_PASSWORD -u REDMINE_SECRET_KEY_BASE docker compose --env-file /dev/null config -q; then
+            echo "Required values unexpectedly optional"; exit 1
+          fi
+          if env -u REDMINE_SECRET_KEY_BASE PERVOKA_DB_PASSWORD=synthetic-db docker compose --env-file /dev/null config -q; then
+            echo "Missing application secret accepted"; exit 1
+          fi
+          if env -u PERVOKA_DB_PASSWORD REDMINE_SECRET_KEY_BASE=synthetic-app docker compose --env-file /dev/null config -q; then
+            echo "Missing database password accepted"; exit 1
+          fi
+          umask 077
+          printf 'PERVOKA_DB_PASSWORD=%s\nREDMINE_SECRET_KEY_BASE=%s\n' \
+            "$(openssl rand -hex 32)" "$(openssl rand -hex 64)" > "$RUNNER_TEMP/pervoka-ci.env"
+          cat > "$RUNNER_TEMP/pervoka-ci-override.yml" <<'EOF'
+          services:
+            redmine:
+              image: pervoka-achievement:test
+          EOF
+          compose=(docker compose --project-name pervoka-ci --env-file "$RUNNER_TEMP/pervoka-ci.env" -f docker-compose.yml -f "$RUNNER_TEMP/pervoka-ci-override.yml")
+          "${compose[@]}" config --format json | python3 -c 'import json, sys; c=json.load(sys.stdin)["services"]; r=c["redmine"]; p=c["postgres"]; assert r["ports"][0]["host_ip"] == "127.0.0.1"; assert not p.get("ports"); assert r["environment"]["REDMINE_DB_PASSWORD"] == p["environment"]["POSTGRES_PASSWORD"]; assert len(r["environment"]["REDMINE_SECRET_KEY_BASE"]) >= 64'
+          "${compose[@]}" up --no-build --detach --wait --wait-timeout 240
+          curl --fail --silent --show-error --max-time 15 http://127.0.0.1:3000/login >/dev/null
+          "${compose[@]}" exec -T redmine test ! -e /usr/src/redmine/plugins/pervoka_achievement/.env
+          # docker exec does not inherit the entrypoint's exported SECRET_KEY_BASE.
+          # Reuse the same configured value for this disposable one-shot runner.
+          "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- 'abort "Plugin missing" unless Redmine::Plugin.find(:pervoka_achievement); abort "Migrations missing" unless Achievement.table_exists? && AchievementSetting.table_exists? && AchievementUserSetting.table_exists?; puts "Boot, plugin registration and database migrations passed"; Redmine::DefaultData::Loader.load("en") if Redmine::DefaultData::Loader.no_data?; ActiveJob::Base.queue_adapter = :inline; actor = User.find_by!(login: "admin"); User.current = actor; tracker = Tracker.first; project = Project.create!(name: "Synthetic CI project", identifier: "pervoka-smoke", tracker_ids: [tracker.id], enabled_module_names: ["issue_tracking"]); Issue.create!(project: project, tracker: tracker, subject: "Synthetic committed issue", author: actor, status: IssueStatus.where(is_closed: false).first, priority: IssuePriority.first); abort "Committed award missing" unless actor.achievements.where(type: "CreateFirstIssueAchievement").count == 1; puts "Production image committed issue award passed"'
+      - name: Inspect failed disposable boot
+        if: failure()
+        run: |
+          docker inspect --format '{{json .State.Health}}' redmine-with-achievement || true
+          if [ -f "$RUNNER_TEMP/pervoka-ci.env" ] && [ -f "$RUNNER_TEMP/pervoka-ci-override.yml" ]; then
+            docker compose --project-name pervoka-ci --env-file "$RUNNER_TEMP/pervoka-ci.env" -f docker-compose.yml -f "$RUNNER_TEMP/pervoka-ci-override.yml" logs --tail 80 redmine || true
+          fi
+      - name: Clean up disposable Compose instance
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/pervoka-ci.env" ] && [ -f "$RUNNER_TEMP/pervoka-ci-override.yml" ]; then
+            docker compose --project-name pervoka-ci --env-file "$RUNNER_TEMP/pervoka-ci.env" -f docker-compose.yml -f "$RUNNER_TEMP/pervoka-ci-override.yml" down --volumes
+          fi

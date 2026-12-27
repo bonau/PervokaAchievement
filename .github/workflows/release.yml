@@ -65,9 +65,7 @@ jobs:
             
             ## Docker Installation
             
-            ```bash
-            docker-compose up -d --build
-            ```
+            Follow the [Docker quickstart](https://github.com/bonau/PervokaAchievement/blob/${{ github.ref_name }}/README.md#docker) to configure a new installation or safely upgrade an existing one.
           files: |
             release/*
           draft: false
