@@ -1,4 +1,6 @@
 class AchievementsController < ApplicationController
+  # Explicitly retain Redmine's default browser-session forgery protection.
+  protect_from_forgery with: :exception, prepend: true
   before_action :require_login
   before_action :check_view_permission
   accept_api_auth :index, :show, :leaderboard

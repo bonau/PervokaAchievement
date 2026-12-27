@@ -343,6 +343,17 @@ RSpec.describe AchievementsController, type: :controller do
   describe 'PATCH #update_visibility' do
     after { AchievementUserSetting.delete_all }
 
+    it 'keeps forgery protection enabled for browser profile settings' do
+      expect(described_class._process_action_callbacks.map(&:filter)).to include(:verify_authenticity_token)
+      previous = described_class.allow_forgery_protection
+      described_class.allow_forgery_protection = true
+      patch :update_visibility, params: { public_profile: '1' }
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(AchievementUserSetting.public_profile?(user)).to be(false)
+    ensure
+      described_class.allow_forgery_protection = previous
+    end
+
     it 'creates setting and enables public profile' do
       patch :update_visibility, params: { public_profile: '1' }
       expect(AchievementUserSetting.public_profile?(user)).to be true

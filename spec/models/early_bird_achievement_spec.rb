@@ -17,7 +17,12 @@ RSpec.describe EarlyBirdAchievement, type: :model do
   end
 
   describe '.check_conditions_for' do
-    before { user.achievements.where(type: described_class.name).destroy_all }
+    before do
+      # These are the legacy synchronous condition API tests; committed event
+      # publication and job evaluation have separate regression coverage.
+      allow(PervokaAchievement::DomainEventJob).to receive(:perform_later)
+      user.achievements.where(type: described_class.name).destroy_all
+    end
 
     it 'awards when issue is closed before due date' do
       issue = Issue.create!(

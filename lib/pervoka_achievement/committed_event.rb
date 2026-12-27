@@ -19,11 +19,15 @@ module PervokaAchievement
     def committed!(should_run_callbacks: true)
       return unless should_run_callbacks
 
+      request_actor = User.current
       job = DomainEventJob.perform_later(@name, @facts)
       Rails.logger.error("PervokaAchievement #{@name} enqueue unsuccessful") unless job
     rescue StandardError => error
       # Never disclose payload data or fail the already-committed operation.
       Rails.logger.error("PervokaAchievement #{@name} enqueue failed (#{error.class})")
+    ensure
+      # An inline adapter can run Redmine mail callbacks on this thread.
+      User.current = request_actor if request_actor && User.current != request_actor
     end
 
     def rolledback!(**_options); end

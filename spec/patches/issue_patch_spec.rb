@@ -64,6 +64,7 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
         raise ActiveRecord::Rollback
       end
       expect(events).to be_empty
+      issue.reload
       Issue.transaction do
         Issue.transaction(requires_new: true) do
           issue.update!(subject: 'Inner rollback')

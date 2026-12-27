@@ -55,7 +55,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     fill_in 'issue_subject', with: 'My very first issue'
     find('input[type="submit"][name="commit"]').click
 
-    # Redirected to issue show page; achievement was awarded in after_save
+    # Redirected to issue show page; the committed event runs in ActiveJob
     expect(page).to have_content('My very first issue')
     issue_path = page.current_path
     take_screenshot('03_issue_created')
@@ -70,7 +70,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     toast_visible = page.has_css?('.achievement_toast', wait: 5)
     if toast_visible
       toast_text = find('#achievement-toast-container').text
-      expect(toast_text).to include('Hello World')
+      expect(toast_text).to include('Unlocked!')
       take_screenshot('04_achievement_toast')
       puts "    Toast found: #{toast_text.strip}"
     else
@@ -84,7 +84,14 @@ RSpec.describe 'Achievement Unlock Flow' do
     # ── Phase 5: Achievements Dashboard ───────────────────────────────────
     puts "\n  Phase 5: Achievements Dashboard"
 
-    visit '/achievements'
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 12
+    loop do
+      visit '/achievements'
+      break if page.has_css?('.achievement_entry.unlocked h3', text: /\AHello World\z/, wait: 0)
+      break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+      sleep 0.25
+    end
+    expect(page).to have_css('.achievement_entry.unlocked h3', text: /\AHello World\z/, count: 1)
 
     expect(page).to have_content('Achievements')
     expect(page).to have_content('Hello World')

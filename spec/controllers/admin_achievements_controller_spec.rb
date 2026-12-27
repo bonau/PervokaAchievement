@@ -78,6 +78,18 @@ RSpec.describe AdminAchievementsController, type: :controller do
 
     after { User.current = nil }
 
+    it 'keeps forgery protection enabled for the browser settings form' do
+      expect(described_class._process_action_callbacks.map(&:filter)).to include(:verify_authenticity_token)
+      previous = described_class.allow_forgery_protection
+      described_class.allow_forgery_protection = true
+      expect do
+        patch :bulk_update, params: { settings: { 'CreateFirstIssueAchievement' => { enabled: '0' } } }
+      end.not_to change(AchievementSetting, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+    ensure
+      described_class.allow_forgery_protection = previous
+    end
+
     it 'creates new setting rows' do
       expect {
         patch :bulk_update, params: {

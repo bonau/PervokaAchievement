@@ -1,4 +1,6 @@
 class AdminAchievementsController < ApplicationController
+  # Explicitly retain Redmine's default browser-session forgery protection.
+  protect_from_forgery with: :exception, prepend: true
   before_action :require_admin
 
   layout 'admin'
