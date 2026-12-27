@@ -31,4 +31,4 @@ EXPOSE 3000
 
 # 健康檢查
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-    CMD curl -f http://localhost:3000/ || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:3000/login || exit 1

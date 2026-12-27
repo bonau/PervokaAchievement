@@ -221,6 +221,13 @@ jobs:
           curl --fail --silent --show-error --max-time 15 http://127.0.0.1:3000/login >/dev/null
           "${compose[@]}" exec -T redmine test ! -e /usr/src/redmine/plugins/pervoka_achievement/.env
           "${compose[@]}" exec -T redmine bundle exec rails runner 'abort "Plugin missing" unless Redmine::Plugin.find(:pervoka_achievement); abort "Migrations missing" unless Achievement.table_exists? && AchievementSetting.table_exists? && AchievementUserSetting.table_exists?; puts "Boot, plugin registration and database migrations passed"'
+      - name: Inspect failed disposable boot
+        if: failure()
+        run: |
+          docker inspect --format '{{json .State.Health}}' redmine-with-achievement || true
+          if [ -f "$RUNNER_TEMP/pervoka-ci.env" ] && [ -f "$RUNNER_TEMP/pervoka-ci-override.yml" ]; then
+            docker compose --project-name pervoka-ci --env-file "$RUNNER_TEMP/pervoka-ci.env" -f docker-compose.yml -f "$RUNNER_TEMP/pervoka-ci-override.yml" logs --tail 80 redmine || true
+          fi
       - name: Clean up disposable Compose instance
         if: always()
         run: |
