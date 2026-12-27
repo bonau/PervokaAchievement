@@ -96,6 +96,49 @@ RSpec.describe 'Achievement Unlock Flow' do
     if ENV['E2E_VIEWPORT'] == 'narrow'
       expect(page.evaluate_script('window.matchMedia("(max-width: 480px)").matches')).to eq(true)
     end
+    # The unlock timestamp belongs to the text column, not a third flex
+    # column which would squeeze the title on narrow screens.
+    layout = page.evaluate_script(<<~'JS')
+      (() => {
+        const root = document.documentElement;
+        const cards = [...document.querySelectorAll('.achievement_entry')];
+        const bounds = node => node.getBoundingClientRect();
+        const contains = (outer, inner) =>
+          inner.left >= outer.left - 1 && inner.right <= outer.right + 1 &&
+          inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+        return {
+          horizontalOverflow: root.scrollWidth > root.clientWidth + 2,
+          cards: cards.map(card => {
+            const info = card.querySelector('.achievement_info');
+            const icon = card.querySelector('.achievement_icon_wrap');
+            const title = info.querySelector('h3');
+            const dates = [...card.querySelectorAll('.date')];
+            const unlocked = card.classList.contains('unlocked');
+            const box = bounds(info);
+            const date = dates[0];
+            return {
+              unlocked, dateCount: dates.length,
+              dateInInfo: !date || (info.contains(date) && date.textContent.trim().length > 0 &&
+                bounds(date).height > 0 && contains(box, bounds(date)) &&
+                bounds(date).top >= bounds(title).bottom - 1),
+              titleInInfo: contains(box, bounds(title)),
+              infoInCard: contains(bounds(card), box),
+              iconBeforeInfo: bounds(icon).right <= box.left + 1,
+              infoWidth: box.width
+            };
+          })
+        };
+      })()
+    JS
+    expect(layout['horizontalOverflow']).to eq(false)
+    expect(layout['cards'].any? { |card| card['unlocked'] }).to eq(true)
+    expect(layout['cards'].any? { |card| !card['unlocked'] }).to eq(true)
+    layout['cards'].each do |card|
+      expect(card['dateCount']).to eq(card['unlocked'] ? 1 : 0)
+      expect(card['dateInInfo'] && card['titleInInfo'] && card['infoInCard'] && card['iconBeforeInfo']).to eq(true), card.inspect
+      expect(card['infoWidth']).to be >= 200, card.inspect
+    end
+    puts "    Minimum card text column: #{layout['cards'].map { |card| card['infoWidth'] }.min.round(1)}px"
     take_screenshot('05_achievements_dashboard')
     puts "    Dashboard OK — Hello World unlocked, score: #{score}"
 

@@ -27,7 +27,9 @@
 
 .achievement_entry
 {
-  width: 340px;
+  width: calc(340px + 2em);
+  max-width: calc(100% - 1em);
+  box-sizing: border-box;
   min-height: 80px;
   margin-bottom: 1em;
   margin-right: 1em;
@@ -56,6 +58,7 @@
 {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .achievement_entry.unlocked
@@ -88,7 +91,8 @@
 
 .achievement_entry .date
 {
-  float: right;
+  display: block;
+  margin: 0.2em 0 0.4em;
   font-size: 80%;
 }
 

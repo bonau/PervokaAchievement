@@ -6,7 +6,9 @@
    awards can appear on a subsequent request; verify the eventual award and that
    refreshing does not repeat it. Browser tests also measure rendered card text,
    tier/tag labels, points and sharing hints against a 4.5:1
-   ordinary-text contrast target (default theme at both viewport widths). This
+   ordinary-text contrast target (default theme at both viewport widths).
+   The browser also checks unlock dates remain visible within the text column,
+   card contents fit, and the dashboard has no horizontal page overflow. This
    is a scoped regression check, not a full accessibility audit. Built-in
    fixtures do not currently render progress-based achievements.
    A failed or skipped run is not approval.
