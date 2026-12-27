@@ -15,4 +15,8 @@ class AttachAPictureAchievement < Achievement
     user = attachment.author
     super(user, attachment) { |user, attachment| attachment.image? and attachment.project.is_a?(Project) }
   end
+
+  def self.check_attachment(actor, eligible:)
+    check_conditions_for_actor(actor) { eligible }
+  end
 end

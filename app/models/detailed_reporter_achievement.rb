@@ -15,8 +15,10 @@ class DetailedReporterAchievement < Achievement
     user = journal.user
     return unless user.is_a?(User)
 
-    super(user, journal) do |_u, j|
-      j.notes.present? && j.notes.length >= 200
-    end
+    check_comment(user, notes_present: journal.notes.present?, notes_length: journal.notes.to_s.length)
+  end
+
+  def self.check_comment(user, notes_present:, notes_length:)
+    check_conditions_for_actor(user) { notes_present && notes_length >= 200 }
   end
 end

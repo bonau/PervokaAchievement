@@ -4,7 +4,7 @@ module PervokaAchievement
       extend ActiveSupport::Concern
 
       prepended do
-        after_save :check_achievement
+        after_save :capture_achievement_event
       end
 
       def check_achievement
@@ -29,6 +29,11 @@ module PervokaAchievement
 
         NightOwlAchievement.check_conditions_for(self)
         WeekendWarriorAchievement.check_conditions_for(self)
+      end
+      private
+
+      def capture_achievement_event
+        DomainEvents.issue_saved(self)
       end
     end
   end

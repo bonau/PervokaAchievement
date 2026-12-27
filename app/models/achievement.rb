@@ -4,7 +4,7 @@ class Achievement < ActiveRecord::Base
   TIERS = [:bronze, :silver, :gold].freeze
 
   belongs_to :user
-  after_create :deliver_mail
+  after_create_commit :deliver_mail
   after_create :fire_unlocked_event
   validates :user, presence: true
 
@@ -53,6 +53,8 @@ class Achievement < ActiveRecord::Base
 
   def deliver_mail
     Mailer.achievement_unlocked(user, self).deliver_later
+  rescue StandardError => error
+    Rails.logger.error("PervokaAchievement award notification enqueue failed (#{error.class})")
   end
 
   def fire_unlocked_event
@@ -86,6 +88,10 @@ class Achievement < ActiveRecord::Base
   end
 
   def self.check_conditions_for(user, *args, &block)
+    check_conditions_for_actor(user, *args, &block)
+  end
+
+  def self.check_conditions_for_actor(user, *args)
     return unless AchievementSetting.enabled?(self)
     if user and !user.awarded?(self) and yield(user, *args)
       user.award(self)

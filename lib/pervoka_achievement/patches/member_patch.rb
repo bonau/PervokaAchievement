@@ -4,11 +4,16 @@ module PervokaAchievement
       extend ActiveSupport::Concern
 
       prepended do
-        after_create :check_achievement
+        after_create :capture_achievement_event
       end
 
       def check_achievement
         TeamPlayerAchievement.check_conditions_for(self)
+      end
+      private
+
+      def capture_achievement_event
+        DomainEvents.member_created(self)
       end
     end
   end

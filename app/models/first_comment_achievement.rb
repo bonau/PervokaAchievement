@@ -15,6 +15,10 @@ class FirstCommentAchievement < Achievement
     user = journal.user
     return unless user.is_a?(User)
 
-    super(user, journal) { |_u, j| j.notes.present? }
+    check_comment(user, notes_present: journal.notes.present?)
+  end
+
+  def self.check_comment(user, notes_present:)
+    check_conditions_for_actor(user) { notes_present }
   end
 end

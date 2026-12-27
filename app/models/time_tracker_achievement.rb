@@ -15,6 +15,10 @@ class TimeTrackerAchievement < Achievement
     user = time_entry.user
     return unless user.is_a?(User)
 
-    super(user, time_entry) { |_u, _te| true }
+    check_actor(user)
+  end
+
+  def self.check_actor(user)
+    check_conditions_for_actor(user) { true }
   end
 end

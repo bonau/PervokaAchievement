@@ -4,15 +4,19 @@ module PervokaAchievement
       extend ActiveSupport::Concern
 
       def close
-        result = super
-        CloseProjectAchievement.check_conditions_for(self)
-        result
+        Project.transaction do
+          result = super
+          DomainEvents.project_transition(self, 'project.closed', Project::STATUS_CLOSED)
+          result
+        end
       end
 
       def reopen
-        result = super
-        ItMustBeKiddingAchievement.check_conditions_for(self)
-        result
+        Project.transaction do
+          result = super
+          DomainEvents.project_transition(self, 'project.reopened', Project::STATUS_ACTIVE)
+          result
+        end
       end
     end
   end

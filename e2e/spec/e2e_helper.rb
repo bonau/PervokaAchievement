@@ -10,6 +10,9 @@ Capybara.register_driver :remote_chrome do |app|
   options.add_argument('--no-sandbox')
   options.add_argument('--disable-dev-shm-usage')
   options.add_argument('--window-size=1280,1024')
+  if ENV['E2E_VIEWPORT'] == 'narrow'
+    options.add_emulation(device_metrics: { width: 390, height: 844, pixelRatio: 1, touch: true, mobile: true })
+  end
 
   Capybara::Selenium::Driver.new(
     app,
@@ -50,5 +53,9 @@ RSpec.configure do |config|
       name = example.full_description.gsub(/[^a-zA-Z0-9]/, '_')[0..80]
       take_screenshot("FAIL_#{name}")
     end
+  ensure
+    # Use a fresh remote session per example. Newer Chrome rejects the
+    # wildcard origin Capybara uses to clear a reused session.
+    page.driver.quit
   end
 end

@@ -126,6 +126,13 @@ jobs:
           echo "Checking Ruby syntax..."
           find . -name "*.rb" -not -path "./vendor/*" -exec ruby -c {} \; | grep -v "Syntax OK" && exit 1 || echo "All Ruby files have valid syntax"
 
+      - name: Validate release archives without publishing
+        run: |
+          git archive --format=tar.gz --prefix=pervoka_achievement/ HEAD > /tmp/pervoka_achievement.tar.gz
+          git archive --format=zip --prefix=pervoka_achievement/ HEAD > /tmp/pervoka_achievement.zip
+          tar -tzf /tmp/pervoka_achievement.tar.gz | grep -Fx pervoka_achievement/init.rb
+          unzip -l /tmp/pervoka_achievement.zip | grep -F pervoka_achievement/init.rb
+
       - name: Check for Common Issues
         run: |
           echo "Checking for common issues..."
@@ -169,7 +176,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4.0.0
 
       - name: Build Docker Image
         uses: docker/build-push-action@v7
