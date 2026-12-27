@@ -23,11 +23,7 @@ COPY --chown=redmine:redmine . /usr/src/redmine/plugins/pervoka_achievement
 # 設定工作目錄
 WORKDIR /usr/src/redmine
 
-# 安裝 RSpec 測試依賴
-RUN echo "gem 'rspec-rails', '~> 6.0', group: [:development, :test]" >> Gemfile.local && \
-    echo "gem 'rspec_junit_formatter', group: [:test]" >> Gemfile.local && \
-    echo "gem 'rails-controller-testing', group: [:test]" >> Gemfile.local && \
-    bundle install
+# The plugin has no additional runtime gems. Test gems are installed only in CI.
 
 # 使用官方 Redmine entrypoint（自動處理 database.yml 生成與 db:migrate）
 # 暴露 Redmine 預設埠

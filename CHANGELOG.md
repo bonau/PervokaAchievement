@@ -2,6 +2,16 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [1.1.1]
+
+### Fixed
+- Harden the Docker quickstart configuration and exclude local environment files from the image build context.
+- Keep test-only gems out of the production Docker image.
+- Add an isolated production-image startup and migration smoke test, including effective Compose configuration validation.
+
+### Upgrade note
+- Supply the existing deployment credentials before upgrading, review deliberate network access, and preserve persistent volumes. See the Docker section of the README for safe credential rotation guidance.
+
 ## [1.1.0]
 
 ### Changed
