@@ -12,6 +12,7 @@
   label_achievement_points: 點數
   text_achievement_admin_info: 留空自訂欄位將使用語系預設值。
   field_enabled: 啟用
+  label_builtin_rule: "內建規則"
   label_custom_achievements: "自訂成就"
   label_custom_achievement_new: "新增自訂成就"
   label_custom_achievement_edit: "編輯自訂成就"

@@ -249,6 +249,8 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page).to have_content('Hello World')
     expect(page).to have_content('First Love')
     expect(page).to have_content('Problem Solver')
+    expect(page).to have_css('tr[data-rule-source="builtin"]', count: 21)
+    expect(page).to have_content('Built-in rule: issue.created')
 
     if ENV['E2E_VIEWPORT'] == 'narrow'
       expect(page).to have_css('#achievement-settings-scroll[tabindex="0"]')

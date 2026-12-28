@@ -9,7 +9,7 @@ An extensible achievement system for Redmine. Users earn achievements for comple
 
 ## Features
 
-- **21 built-in achievements** across 5 categories (Issues, Projects, Wiki, Social, General)
+- **21 built-in achievements** across 5 categories (Issues, Projects, Wiki, Social, General), evaluated by the same [JSON rule engine](docs/BUILTIN_RULES.md) as custom achievements
 - **Achievement tiers** (Bronze, Silver, Gold) based on difficulty
 - **Progress tracking** for multi-stage achievements with progress bars
 - **Points & leaderboard** with admin-configurable custom point values

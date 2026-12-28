@@ -22,7 +22,7 @@ class PaperworkAchievement < Achievement
   end
 
   def self.eligible_container?(container)
-    container.is_a?(Project) || container.is_a?(Issue) || container.is_a?(WikiPage)
+    PervokaAchievement::DomainEvents.paperwork_container?(container)
   end
 
   def self.check_attachment(actor, eligible:)

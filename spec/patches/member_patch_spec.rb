@@ -26,6 +26,7 @@ RSpec.describe PervokaAchievement::Patches::MemberPatch, type: :model do
     memberships = active.map { |project| Member.create!(user: participant, project: project, role_ids: [Role.first.id]) }
     recorded = events.select { |name, facts| name == 'member.created' && facts['actor_id'] == participant.id }
     expect(recorded.map { |_, facts| facts['team_player'] }).to eq([false, false, true])
+    expect(recorded.map { |_, facts| facts['active_memberships'] }).to eq([1, 2, 3])
     memberships.first.destroy!
     recorded.each { |name, facts| PervokaAchievement::DomainEventJob.perform_now(name, facts) }
     PervokaAchievement::DomainEventJob.perform_now(*recorded.last)

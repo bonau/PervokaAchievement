@@ -7,11 +7,15 @@ module PervokaAchievement
     # Actor is locked by DomainEventJob. Every rule gets its own savepoint:
     # receipt and award are atomic; one failing rule cannot abort others.
     def self.evaluate(event, actor, facts)
-      return unless actor.active? && actor.logged?
-      return unless facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
-      return unless facts['event_id'].is_a?(String) && UUID.match?(facts['event_id'])
-      return unless facts['occurred_at'].is_a?(String) && facts['occurred_at'].bytesize <= 40
-      occurred_at = Time.iso8601(facts['occurred_at'])
+      # v1.1 queued packets do not have a version or UUID. Their committed
+      # snapshot still qualifies for builtin seeds, but never for custom rules.
+      legacy_packet = !facts.key?('schema_version') && !facts.key?('event_id')
+      occurred_at = current_packet_time(facts) unless legacy_packet
+      return unless legacy_packet || occurred_at
+
+      BuiltinRules.for_event(event).each { |seed| evaluate_seed(seed, actor, facts) }
+      return if legacy_packet || !actor.active? || !actor.logged?
+
       ids = CustomAchievementRule.enabled.where(event_name: event).order(:id)
                                  .limit(RuleCatalog::MAX_ACTIVE_PER_EVENT + 1).pluck(:id)
       if ids.size > RuleCatalog::MAX_ACTIVE_PER_EVENT
@@ -24,6 +28,31 @@ module PervokaAchievement
       # Invalid packet data is not a match.
       nil
     end
+
+    def self.current_packet_time(facts)
+      return unless RuleCatalog::SUPPORTED_SCHEMA_VERSIONS.include?(facts['schema_version'])
+      return unless facts['event_id'].is_a?(String) && UUID.match?(facts['event_id'])
+      return unless facts['occurred_at'].is_a?(String) && facts['occurred_at'].bytesize <= 40
+
+      Time.iso8601(facts['occurred_at'])
+    rescue ArgumentError, TypeError
+      nil
+    end
+    private_class_method :current_packet_time
+
+    def self.evaluate_seed(seed, actor, facts)
+      Achievement.transaction(requires_new: true) do
+        # Old v1.1/v1.2 snapshots lack some raw facts. Their compatibility
+        # condition is another closed AST, not a secondary award path.
+        legacy = facts['schema_version'] != RuleCatalog::SCHEMA_VERSION
+        next unless seed.expression(legacy: legacy).matches?(facts)
+
+        BuiltinRules.award(seed, actor)
+      end
+    rescue StandardError => error
+      Rails.logger.error("PervokaAchievement builtin seed #{seed.key} failed (#{error.class})")
+    end
+    private_class_method :evaluate_seed
 
     def self.evaluate_one(id, event, actor, facts, occurred_at)
       CustomAchievementRule.transaction(requires_new: true) do

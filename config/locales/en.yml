@@ -12,6 +12,7 @@ en:
   label_achievement_points: Points
   text_achievement_admin_info: "Leave custom fields blank to use locale defaults."
   field_enabled: Enabled
+  label_builtin_rule: "Built-in rule"
   label_custom_achievements: "Custom achievements"
   label_custom_achievement_new: "New custom achievement"
   label_custom_achievement_edit: "Edit custom achievement"

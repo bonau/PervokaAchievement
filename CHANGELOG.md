@@ -2,6 +2,17 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [1.3.0]
+
+### Changed
+- All 21 built-in achievements now evaluate through the same bounded JSON rule engine as custom rules. The code-owned seed manifest preserves the legacy achievement identities, localized presentation, settings, scores and progress.
+- New committed event packets expose normalized tracker names, due-date distance, local hour/weekday and existing snapshot aggregates. Legacy v1.1 and v1.2 conditions remain closed JSON trees, not a secondary Ruby dispatch path.
+- The administration list identifies built-in rules and their events. Existing custom rules and the 1.x explicit legacy award interface remain compatible.
+
+### Upgrade notes
+- No additional database migration is needed after v1.2. Back up first, stop and drain older workers, and deploy web and worker processes together: v1.3 emits schema 3 snapshots; v1.3 workers also accept existing schema 2 custom/builtin events and unversioned v1.1 builtin events. A v1.2 worker does not understand schema 3.
+- Old STI classes remain a compatibility projection, not the normal event evaluation path. Preserve existing record IDs, timestamps, notification state, overrides and progress. See [Built-in rules](docs/BUILTIN_RULES.md).
+
 ## [1.2.0]
 
 ### Added
