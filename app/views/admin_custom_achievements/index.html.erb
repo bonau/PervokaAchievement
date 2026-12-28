@@ -1,0 +1,17 @@
+<h2><%= l(:label_custom_achievements) %></h2>
+<div class="contextual"><%= link_to l(:label_custom_achievement_new), new_admin_custom_achievement_path, class: 'icon icon-add' %></div>
+<p><%= link_to l(:label_achievement_admin), admin_achievements_path %></p>
+<p class="subtitle"><%= l(:text_custom_achievement_intro) %></p>
+<% if @rules.empty? %>
+  <p class="nodata"><%= l(:label_no_data) %></p>
+<% else %>
+  <ul class="custom-rules-list">
+    <% @rules.each do |rule| %>
+      <li class="box custom-rule-summary">
+        <h3><%= link_to rule.title, edit_admin_custom_achievement_path(rule) %></h3>
+        <p><%= rule.description %></p>
+        <p><code><%= rule.event_name %></code> · <%= rule.points %> <%= l(:'achievement.points_unit') %> · <%= l(rule.enabled? ? :label_custom_rule_enabled : :label_custom_rule_disabled) %></p>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

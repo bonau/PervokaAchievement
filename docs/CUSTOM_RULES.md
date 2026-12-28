@@ -1,0 +1,83 @@
+# Custom achievements in v1.2
+
+Open **Administration → Achievement Settings → Custom achievements → New custom achievement**.
+Create a draft, choose the event and use the nested condition editor. Set title, description,
+quote, category, tier and points; optionally require multiple distinct matching events.
+Enable the rule when ready. New awards use the existing achievement dashboard, profile,
+score, mail and next-page toast. The rule editor is administration-only.
+
+## Examples and event semantics
+
+- **First substantial comment**: `journal.created`, compare `notes_present = true` AND
+  `notes_length ≥ 200`. Subject/notes content is not retained; only presence and length.
+- **Multiple trackers**: `issue.created`, named aggregate `distinct_trackers_by_author ≥ 3`.
+  This is the author's actual distinct tracker count captured at action time, not a live query.
+- **Fast bug resolution**: `issue.closed`, `tracker_name = Bug` AND
+  `hours_since_created < 24`. Case-sensitive string comparison; numbers are not rounded.
+- **Repeat a task**: choose a matching event and target 5. Count separate committed, matching
+  events; the same delivery retried by ActiveJob counts once.
+
+Each event defines the recipient. For issue creation it is the author; assignment is
+the assignee; self-assignment, closure and issue saving use the request actor.
+Issue saved is now emitted on committed daytime saves as well. Each actual save counts,
+not each unique issue. Member creation credits the user added to the project and captures
+their active membership count. Journal creation credits the comment author, time entry
+creation the time-entry owner, and wiki update the content author. Project transitions use
+the request actor. The attachment event is specifically limited to eligible image or
+paperwork saves after the attachment has a real container/project. See the code-defined
+`PervokaAchievement::RuleCatalog` for the authoritative per-event field/aggregate list.
+Nothing from issue descriptions, comment text, wiki content, file names or arbitrary record
+methods is available as a rule field.
+
+## Rule language and limits
+
+Rules store one event, a target (1–1000), and one JSON tree. The editor writes the tree;
+there is no Ruby, SQL, scripting or ad hoc method dispatch. Examples of exact nodes:
+
+```json
+{"all":[{"field":"tracker_name","op":"eq","value":"Bug"},{"field":"hours_since_created","op":"lt","value":24}]}
+```
+
+```json
+{"aggregate":"distinct_trackers_by_author","op":"gte","value":3}
+```
+
+`always: true` matches every packet of the selected event; `all`, `any`, `not` nest typed
+conditions. Comparisons use `eq/ne` for text/booleans and `eq/ne/lt/lte/gt/gte` for numbers.
+All referenced facts must be present with valid types before boolean evaluation (including
+under NOT or OR). Unknown events, fields, operators and extra keys are rejected. The
+maximum encoded tree is 16 KiB, 64 nodes, six levels and 16 children/group. Evaluation
+checks a monotonic 25 ms deadline. There are up to 500 definitions and 100 active rules per
+event; background evaluation has a defensive per-event cap.
+
+## Enablement, retry and migration
+
+- A rule initially saves disabled unless explicitly enabled. First enablement seals its
+  event, condition and target. Editable presentation fields remain compatible with the
+  existing dynamic points semantics. Create a separate rule if conditions must change.
+- Only events captured at or after the latest enablement can qualify. A rule disabled
+  before a worker evaluates does not consume that event, even if it was queued earlier.
+  Re-enabling does not replay events from the disabled interval. Prior earned awards and
+  accrued progress are retained. Rule-row locking serializes administrative changes vs.
+  evaluation; the transaction that acquires the lock first defines the ordering.
+- An award is uniquely identified by (user, custom rule), separate from legacy class-based
+  records. For targets greater than one, receipt identifiers (rule, user, event UUID) are
+  stored transactionally only until the target is reached. No event payload or durable
+  event history is stored. Receipt and award commit together. A failed rule is logged with
+  its ID and exception class, without payload, and does not roll back the source action.
+- Rules are not retroactive. An old v1.1 queued packet still receives the existing built-in
+  handling, but lacks the schema version and event UUID required by custom rules. Configure
+  a durable ActiveJob adapter for production; enqueue outages can miss awards as in v1.1.
+- REST continues to expose existing keys for all legacy awards. Custom awards use stable
+  `type: "CustomRule:<id>"` and `name: "custom_rule_<id>"` plus the custom display text,
+  not internal rule expressions. For subscribers to `achievement_unlocked`, custom records
+  include `achievement_definition` alongside the existing compatibility fields.
+- Existing programmatic class registrations and explicit legacy checks remain supported in
+  v1.x. New administrative conditions do not create Ruby classes. v1.3 will migrate built-ins
+  into the same engine; v1.4 completes same-page notifications and migration preparation;
+  v2.0 retires the legacy subclass/patch and synchronous condition paths.
+
+Back up the database and apply the ordinary plugin migration before deploying v1.2. Stop
+and drain workers during a coordinated upgrade. Do not downgrade by dropping the new tables
+if custom rules or awards are in use; that is data loss. Disabling a rule hides future
+locked entries while leaving previously unlocked history visible.

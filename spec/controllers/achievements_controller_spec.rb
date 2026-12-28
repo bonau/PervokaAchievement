@@ -278,6 +278,21 @@ RSpec.describe AchievementsController, type: :controller do
       expect(locked.first).to include('type', 'category', 'tier', 'points', 'tags')
     end
 
+    it 'returns two distinct custom identities, excludes rule expressions, and preserves history when disabled' do
+      attrs = { title: 'Custom test', description: 'Display text', event_name: 'issue.created',
+        condition_json: '{"always":true}', enabled: true, points: 30 }
+      first = CustomAchievementRule.create!(attrs)
+      second = CustomAchievementRule.create!(attrs.merge(title: 'Second'))
+      record = Achievement.create!(user: user, custom_achievement_rule: first)
+      first.update!(enabled: false)
+      get :index, params: api_params, format: :json
+      json = JSON.parse(response.body)
+      expect(json['unlocked']).to include(hash_including('type' => first.name, 'id' => record.id, 'points' => 30))
+      expect(json['locked']).to include(hash_including('type' => second.name, 'title' => 'Second'))
+      expect(response.body).not_to include('condition_json')
+      expect(json['total_score']).to eq(user.achievement_score)
+    end
+
     it 'includes unlocked achievements with timestamps' do
       FirstLoveAchievement.create(user: user)
       get :index, params: api_params, format: :json

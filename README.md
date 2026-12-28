@@ -170,3 +170,7 @@ See [docs/roadmap.md](docs/roadmap.md) for the post-v1.0 direction. Completed v0
 ## License
 
 MIT
+
+### Custom rules (v1.2)
+
+Administrators can create achievement conditions from committed events using the structured rule editor. See [Custom rules and migration](docs/CUSTOM_RULES.md) and the [v2.0 roadmap](docs/roadmap.md). Existing class-based integrations remain compatible in v1.x.

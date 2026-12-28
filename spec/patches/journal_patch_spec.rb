@@ -21,7 +21,7 @@ RSpec.describe PervokaAchievement::Patches::JournalPatch, type: :model do
         .with('journal.created', hash_including('actor_id' => user.id, 'notes_present' => true,
                                                'notes_length' => 12))
         .and_wrap_original do |_enqueue, _event, facts|
-          expect(facts.keys).to contain_exactly('actor_id', 'subject_id', 'occurred_at', 'notes_present', 'notes_length')
+          expect(facts.keys).to contain_exactly('actor_id', 'subject_id', 'occurred_at', 'schema_version', 'event_id', 'notes_present', 'notes_length')
         end
 
       Journal.create!(journalized: issue, user: user, notes: 'Test comment')

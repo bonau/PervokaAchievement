@@ -1,5 +1,5 @@
 <div class="achievement_entry <%= unlocked ? 'unlocked' : 'unlockable' %>">
-  <% klass = achievement.is_a?(Class) ? achievement : achievement.class %>
+  <% klass = Achievement.definition_for(achievement) %>
   <div class="achievement_icon_wrap">
     <%= achievement_icon(achievement, size: 48) %>
   </div>
@@ -19,7 +19,7 @@
         <% end %>
       </span>
     <% end %>
-    <% if !unlocked && klass.target_count && defined?(@progresses) %>
+    <% if !unlocked && klass.target_count && (!klass.is_a?(CustomAchievementRule) || klass.target_count > 1) && defined?(@progresses) %>
       <% progress = @progresses[klass.name] %>
       <% current = progress&.current_count || 0 %>
       <% pct = [(current.to_f / klass.target_count * 100).floor, 100].min %>
