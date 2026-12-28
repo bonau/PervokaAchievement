@@ -8,7 +8,11 @@ module PervokaAchievement
       end
 
       def awarded?(achievement)
-        achievements.where(type: achievement.to_s).exists?
+        if achievement.is_a?(CustomAchievementRule)
+          achievements.where(custom_achievement_rule_id: achievement.id).exists?
+        else
+          achievements.where(type: achievement.to_s).exists?
+        end
       end
 
       def award(achievement)
@@ -17,7 +21,7 @@ module PervokaAchievement
 
       def achievement_score
         settings_cache = AchievementSetting.all.index_by(&:achievement_type)
-        Achievement.where(user_id: id).to_a.sum { |a| a.class.effective_points(settings_cache) }
+        Achievement.where(user_id: id).includes(:custom_achievement_rule).sum { |a| a.definition.effective_points(settings_cache) }
       end
     end
   end

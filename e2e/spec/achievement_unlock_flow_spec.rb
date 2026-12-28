@@ -461,6 +461,120 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page).to have_no_css(award, text: time_title, wait: 0)
     expect(page).to have_css(award, text: wiki_title, count: 1, wait: 0)
 
+    puts "\n  Phase 15: administrator-defined achievement rule"
+    custom_title = 'Sustained Contributor'
+    visit '/admin/achievements'
+    click_link 'Custom achievements'
+    click_link 'New custom achievement'
+    expect(page).to have_css('#custom-rule-editor .custom-rule-node')
+    fill_in 'custom_achievement_rule_title', with: custom_title
+    fill_in 'custom_achievement_rule_description', with: 'Write two substantial comments.'
+    fill_in 'custom_achievement_rule_quote', with: 'Every detail matters.'
+    fill_in 'custom_achievement_rule_points', with: '37'
+    select 'journal.created', from: 'custom_achievement_rule_event_name'
+    fill_in 'custom_achievement_rule_target_count', with: '2'
+    within('#custom-rule-editor') do
+      find('.custom-rule-node > .custom-rule-field select', match: :first).select('All conditions (AND)')
+      children = all('.custom-rule-children > .custom-rule-node', count: 2)
+      children[0].find('.custom-rule-field select', match: :first).select('Compare a field')
+      within(all('.custom-rule-children > .custom-rule-node', count: 2)[0]) { select 'notes_present', from: 'Field' }
+      within(all('.custom-rule-children > .custom-rule-node', count: 2)[0]) { select 'True', from: 'Value' }
+      all('.custom-rule-children > .custom-rule-node', count: 2)[1].find('.custom-rule-field select', match: :first).select('Compare a field')
+      within(all('.custom-rule-children > .custom-rule-node', count: 2)[1]) { select 'notes_length', from: 'Field' }
+      within(all('.custom-rule-children > .custom-rule-node', count: 2)[1]) do
+        select '≥', from: 'Operator'
+        fill_in 'Value', with: '20'
+      end
+    end
+    check 'custom_achievement_rule_enabled'
+    expect(page).to have_button('Save', disabled: false)
+    page.evaluate_script('window.scrollTo(0, 0)')
+    take_screenshot('19a_custom_rule_details')
+    # Capture the actual scrollable editor and check for viewport overflow.
+    page.evaluate_script('document.getElementById("custom-rule-editor").scrollIntoView({block:"start"})')
+    expect(page.evaluate_script('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')).to eq(true)
+    take_screenshot('19_custom_rule_builder')
+    click_button 'Save'
+    expect(page).to have_current_path(%r{\A/admin/custom_achievements/\d+/edit\z})
+    rule_path = page.current_path
+    expect(page).to have_field('custom_achievement_rule_title', with: custom_title)
+    expect(page).to have_select('custom_achievement_rule_event_name', selected: 'journal.created', disabled: true)
+    expect(page).to have_field('custom_achievement_rule_target_count', with: '2', disabled: true)
+    visit '/admin/custom_achievements'
+    expect(page).to have_content(custom_title)
+    click_link custom_title
+    expect(page).to have_current_path(rule_path)
+    expect(page).to have_css('.custom-rule-children .custom-rule-node', count: 2)
+    expect(page).to have_select('Value', selected: 'True', disabled: true)
+    expect(page).to have_field('Value', with: '20', disabled: true)
+    expect(page).to have_checked_field('custom_achievement_rule_enabled')
+    expect(page).to have_no_button('Add condition')
+    expect(page).to have_no_button('Remove condition')
+    expect(page.evaluate_script(<<~JS)).to eq(true)
+      (() => {
+        const control = document.querySelector('#custom-rule-editor select:disabled');
+        return control && getComputedStyle(control).color === 'rgb(53, 66, 74)' &&
+          document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2;
+      })()
+    JS
+    page.evaluate_script('window.scrollTo(0, 0)')
+    take_screenshot('20a_custom_rule_saved_details')
+    page.evaluate_script('document.getElementById("custom-rule-editor").scrollIntoView({block:"start"})')
+    take_screenshot('20_custom_rule_reopened')
+
+    # Ordinary user receives the rule in the dashboard, never the admin UI.
+    visit '/logout'
+    click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
+    login_as(editor_login, editor_password)
+    expect(page).to have_link('Sign out', visible: :all)
+    visit '/admin/custom_achievements'
+    expect(page).to have_no_css('#custom-rule-form')
+    expect(page).to have_no_link('New custom achievement')
+    visit '/achievements'
+    expect(page).to have_css('.achievement_entry.unlockable h3', text: custom_title, count: 1)
+    before_score = find('.score_value').text.to_i
+    comment = lambda do |notes|
+      visit "#{issue_path}/edit"
+      fill_in 'issue_notes', with: notes
+      within('#issue-form') { click_button 'Submit' }
+      expect(page).to have_content(notes)
+    end
+    progress = lambda do |expected|
+      limit = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 12
+      loop do
+        visit '/achievements'
+        break if page.has_css?('.achievement_entry.unlockable', text: custom_title, wait: 0) &&
+          page.find('.achievement_entry.unlockable', text: custom_title).has_css?('.achievement_progress_text', text: expected, wait: 0)
+        break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= limit
+        sleep 0.25
+      end
+      within(find('.achievement_entry.unlockable', text: custom_title)) do
+        expect(page).to have_css('.achievement_progress_text', text: expected)
+      end
+    end
+    comment.call('Short')
+    wait_for_award.call(/\AVoice Heard\z/)
+    progress.call('0/2')
+    comment.call('First substantial synthetic comment.')
+    progress.call('1/2')
+    page.execute_script('arguments[0].scrollIntoView({block:"center"})', find('.achievement_entry.unlockable', text: custom_title))
+    take_screenshot('21_custom_rule_progress')
+    comment.call('Second substantial synthetic comment.')
+    wait_for_award.call(custom_title)
+    visit '/achievements'
+    expect(page).to have_css(award, text: custom_title, count: 1)
+    within(find('.achievement_entry.unlocked', text: custom_title)) do
+      expect(page).to have_css('.achievement_points', text: '37')
+    end
+    expect(find('.score_value').text.to_i).to be >= before_score + 37
+    take_screenshot('22a_score_after_custom_award')
+    page.execute_script('arguments[0].scrollIntoView({block:"center"})', find('.achievement_entry.unlocked', text: custom_title))
+    take_screenshot('22_custom_rule_unlocked')
+    visit "/users/#{editor_id}"
+    expect(page).to have_css('.achievement_profile_list', text: custom_title)
+    take_screenshot('23_custom_rule_profile')
+
     puts "\n  All phases passed"
   end
 end

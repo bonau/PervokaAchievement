@@ -1,0 +1,56 @@
+<% content_for :header_tags do %>
+  <%= javascript_include_tag 'custom_rule_editor', plugin: 'pervoka_achievement', defer: true %>
+<% end %>
+<% sealed = @rule.persisted? && @rule.first_enabled_at_in_database.present? %>
+<% labels = %w[always all any not compare aggregate field operator value add remove node reset boolean_true boolean_false empty invalid attachment_note] %>
+<% translated_labels = labels.index_with { |label| l(:"custom_rule_editor_#{label}") } %>
+<p><%= link_to l(:label_custom_achievements), admin_custom_achievements_path %></p>
+<p class="subtitle"><%= l(:text_custom_achievement_intro) %></p>
+<% if @rule.errors.any? %>
+  <div id="errorExplanation" role="alert">
+    <ul><% @rule.errors.full_messages.each do |error| %><li><%= error %></li><% end %></ul>
+  </div>
+<% end %>
+<%= form_for @rule, url: @rule.persisted? ? admin_custom_achievement_path(@rule) : admin_custom_achievements_path,
+             html: { id: 'custom-rule-form', class: 'custom-rule-form' } do |form| %>
+  <fieldset class="box custom-rule-meta">
+    <legend><%= l(:label_custom_rule_details) %></legend>
+    <div class="custom-rule-field"><%= form.label :title, l(:label_achievement_custom_title) %><%= form.text_field :title, required: true, maxlength: 120 %></div>
+    <div class="custom-rule-field"><%= form.label :description, l(:label_achievement_custom_description) %><%= form.text_area :description, required: true, maxlength: 1000, rows: 3 %></div>
+    <div class="custom-rule-field"><%= form.label :quote, l(:label_achievement_custom_quote) %><%= form.text_field :quote, maxlength: 240 %></div>
+    <div class="custom-rule-grid">
+      <div class="custom-rule-field"><%= form.label :category, l(:label_achievement_category) %><%= form.select :category, Achievement.categories.map { |category| [l(:"achievement.category.#{category}"), category.to_s] } %></div>
+      <div class="custom-rule-field"><%= form.label :tier, l(:label_achievement_tier) %><%= form.select :tier, Achievement.tiers.map { |tier| [l(:"achievement.tier.#{tier}"), tier.to_s] } %></div>
+      <div class="custom-rule-field"><%= form.label :points, l(:label_achievement_points) %><%= form.number_field :points, required: true, min: 0, max: 10000 %></div>
+    </div>
+  </fieldset>
+  <fieldset class="box custom-rule-definition">
+    <legend><%= l(:label_custom_rule_conditions) %></legend>
+    <p><%= l(sealed ? :text_custom_rule_sealed : :text_custom_rule_enablement) %></p>
+    <div class="custom-rule-grid">
+      <div class="custom-rule-field">
+        <%= form.label :event_name, l(:label_custom_rule_event) %>
+        <%= form.select :event_name, PervokaAchievement::RuleCatalog::EVENTS.keys, {}, disabled: sealed %>
+      </div>
+      <div class="custom-rule-field">
+        <%= form.label :target_count, l(:label_custom_rule_target) %>
+        <%= form.number_field :target_count, min: 1, max: PervokaAchievement::RuleCatalog::MAX_REPEATS, disabled: sealed, required: true %>
+      </div>
+    </div>
+    <p class="hint"><%= l(:text_custom_rule_target) %></p>
+    <p class="hint" id="custom-rule-event-hint"></p>
+    <div id="custom-rule-editor"
+         data-catalog="<%= PervokaAchievement::RuleCatalog.ui.to_json %>"
+         data-labels="<%= translated_labels.to_json %>"
+         data-sealed="<%= sealed ? 'true' : 'false' %>"></div>
+    <%= form.hidden_field :condition_json, disabled: sealed %>
+    <p id="custom-rule-editor-status" role="status"></p>
+    <noscript><p class="warning"><%= l(:text_custom_rule_javascript_required) %></p></noscript>
+  </fieldset>
+  <div class="box">
+    <%= form.check_box :enabled %>
+    <%= form.label :enabled, l(:field_enabled) %>
+    <p><%= l(:text_custom_rule_disable) %></p>
+  </div>
+  <%= form.submit l(:button_save), id: 'custom-rule-save', disabled: true %>
+<% end %>

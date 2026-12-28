@@ -2,6 +2,18 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [1.2.0]
+
+### Added
+- Administrator-owned custom achievements with a visual nested JSON rule editor and immutable enabled conditions.
+- Typed, bounded comparisons and named snapshot aggregates; event-count progress is idempotent across job retries.
+- Custom rule identities, awards, progress, score, profile, mail, toast and REST presentation without dynamic achievement classes.
+
+### Upgrade notes
+- Back up the database and apply plugin migrations before starting new workers. Existing 1.x award records and APIs remain compatible. Drain old workers in the normal upgrade process; old queued events still evaluate built-in rules but do not evaluate newly created custom rules.
+- Rules start accruing only after enablement; disabling stops queued evaluation without deleting prior awards or progress. Read [Custom rules](docs/CUSTOM_RULES.md) for migration, bounds and limitations.
+- Real-time same-page toast and built-in rule migration belong to later minors.
+
 ## [1.1.1]
 
 ### Fixed

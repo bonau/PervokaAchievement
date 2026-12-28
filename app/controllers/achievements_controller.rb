@@ -33,11 +33,11 @@ class AchievementsController < ApplicationController
   def leaderboard
     users_with_achievements = User.joins(:achievements)
       .where(type: 'User', status: User::STATUS_ACTIVE)
-      .includes(:achievements)
+      .includes(achievements: :custom_achievement_rule)
       .distinct
     settings_cache = AchievementSetting.all.index_by(&:achievement_type)
     @leaderboard = users_with_achievements.map do |user|
-      score = user.achievements.sum { |a| a.class.effective_points(settings_cache) }
+      score = user.achievements.sum { |a| a.definition.effective_points(settings_cache) }
       { user: user, score: score, count: user.achievements.size }
     end.sort_by { |entry| -entry[:score] }
 
@@ -69,21 +69,23 @@ class AchievementsController < ApplicationController
 
   def load_achievements_for(user)
     @all_achievement_classes = Achievement.registered_achievements.select { |a| AchievementSetting.enabled?(a) }
-    @user_achievements = user.achievements
-    @unlocked_achievement_classes = @user_achievements.map { |a| a.class }.uniq
+    @all_achievement_classes += CustomAchievementRule.enabled.order(:id).to_a
+    @user_achievements = user.achievements.includes(:custom_achievement_rule)
+    @unlocked_achievement_classes = @user_achievements.map(&:definition).uniq
     @unlockable_achievement_classes = @all_achievement_classes - @unlocked_achievement_classes
 
     @achievements_by_category = Achievement.categories.each_with_object({}) do |cat, hash|
-      unlocked = @user_achievements.select { |a| a.class.category == cat }
-      unlockable = @unlockable_achievement_classes.select { |a| a.category == cat }
+      unlocked = @user_achievements.select { |a| Achievement.category_for(a) == cat }
+      unlockable = @unlockable_achievement_classes.select { |a| Achievement.category_for(a) == cat }
       hash[cat] = { unlocked: unlocked, unlockable: unlockable } if unlocked.any? || unlockable.any?
     end
 
     @progresses = AchievementProgress.where(user_id: user.id).index_by(&:achievement_type)
+    @progresses.merge!(CustomAchievementReceipt.progresses_for(user, @unlockable_achievement_classes))
   end
 
   def achievement_class_json(klass)
-    {
+    result = {
       type: klass.name,
       name: klass.parameter_name,
       category: klass.category,
@@ -92,24 +94,26 @@ class AchievementsController < ApplicationController
       tags: klass.tags,
       target_count: klass.target_count,
     }
+    if klass.is_a?(CustomAchievementRule)
+      result.merge!(title: klass.title, description: klass.description, quote: klass.quote)
+    end
+    result
   end
 
   def achievement_json(achievement)
-    achievement_class_json(achievement.class).merge(
+    achievement_class_json(achievement.definition).merge(
       id: achievement.id,
       unlocked_at: achievement.created_at&.iso8601,
     )
   end
 
   def achievements_json(user)
-    progresses = AchievementProgress.where(user_id: user.id).index_by(&:achievement_type)
-
     {
       user: { id: user.id, login: user.login, name: user.name },
       total_score: user.achievement_score,
       unlocked: @user_achievements.map { |a| achievement_json(a) },
       locked: @unlockable_achievement_classes.map { |klass|
-        progress = progresses[klass.name]
+        progress = @progresses[klass.name]
         achievement_class_json(klass).merge(
           progress: progress ? { current: progress.current_count, target: progress.target_count, percentage: progress.percentage } : nil,
         )

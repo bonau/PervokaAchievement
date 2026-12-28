@@ -29,7 +29,8 @@ RSpec.describe PervokaAchievement::Patches::TimeEntryPatch, type: :model do
     expect(entry.author_id).not_to eq(user.id)
     expect(PervokaAchievement::DomainEventJob).to have_received(:perform_later).once
       .with('time_entry.created', {
-        'actor_id' => user.id, 'subject_id' => entry.id, 'occurred_at' => kind_of(String)
+        'actor_id' => user.id, 'subject_id' => entry.id, 'occurred_at' => kind_of(String),
+        'schema_version' => 2, 'event_id' => kind_of(String), 'hours' => 1.0, 'project_id' => entry.project_id
       })
 
     entry.update!(comments: 'Updated entry')

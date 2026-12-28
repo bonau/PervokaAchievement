@@ -1,6 +1,6 @@
 module AchievementsHelper
   def achievement_icon(achievement, options = {})
-    klass = achievement.is_a?(Class) ? achievement : achievement.class
+    klass = Achievement.definition_for(achievement)
     size = options.delete(:size) || 32
     image_tag("achievements/#{klass.icon_name}.svg",
       width: size, height: size,
@@ -10,10 +10,7 @@ module AchievementsHelper
   end
 
   def achievement_text(achievement, field)
-    klass = achievement.is_a?(Class) ? achievement : achievement.class
-    setting = achievement_settings_cache[klass.name]
-    custom = setting&.send("custom_#{field}")
-    custom.presence || l(klass.locale_prefix(field))
+    Achievement.text_for(achievement, field, achievement_settings_cache)
   end
 
   private

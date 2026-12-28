@@ -39,7 +39,8 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     travel_to(Time.zone.local(2026, 12, 21, 21, 59)) do
       issue.update!(subject: 'Ordinary edit before night')
     end
-    expect(events.map(&:first)).not_to include('issue.saved')
+    expect(events).to include(['issue.saved', hash_including('actor_id' => user.id, 'night_owl' => false, 'weekend_warrior' => false)])
+    events.clear
     travel_to(Time.zone.local(2026, 12, 21, 22, 0)) do
       Issue.transaction do
         issue.update!(subject: 'Night edit')
@@ -52,6 +53,7 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     saved = events.select { |name, _| name == 'issue.saved' }
     expect(saved.map { |_, facts| facts['actor_id'] }).to eq([user.id, other.id])
     expect(saved.all? { |_, facts| facts['night_owl'] && !facts['weekend_warrior'] }).to be(true)
+    expect(saved.map { |_, facts| facts['event_id'] }.uniq.size).to eq(2)
   end
 
   it 'does not publish rolled back inner or outer saves' do

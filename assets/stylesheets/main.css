@@ -371,3 +371,34 @@
   max-width: 100%;
   overflow-x: auto;
 }
+
+/* Structured rule editor: keep form controls within their own column. */
+.custom-rule-form { max-width: 920px; }
+.custom-rule-form fieldset { min-width: 0; box-sizing: border-box; }
+.custom-rule-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 8px 0; }
+.custom-rule-field label { font-weight: 600; }
+.custom-rule-field input, .custom-rule-field select, .custom-rule-field textarea {
+  box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0;
+}
+.custom-rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; }
+.custom-rule-node { border: 1px solid #8b9baa; border-radius: 5px; padding: 8px; margin: 8px 0; }
+.custom-rule-node legend { padding: 0 6px; font-weight: 600; }
+.custom-rule-children { border-left: 2px solid #8b9baa; padding-left: 10px; }
+.custom-rule-action { margin: 4px 4px 4px 0; min-height: 32px; max-width: 100%; }
+.custom-rules-list { padding: 0; list-style: none; }
+.custom-rule-summary { overflow-wrap: anywhere; }
+.custom-rule-form .hint { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .custom-rule-node { padding: 5px; }
+  .custom-rule-children { padding-left: 4px; }
+  .custom-rule-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+/* Disabled condition controls remain readable: this is a sealed definition,
+   not missing content. Action controls are removed from the sealed tree. */
+.custom-rule-definition input:disabled, .custom-rule-definition select:disabled {
+  color: #35424a; -webkit-text-fill-color: #35424a; opacity: 1;
+  background-color: #edf0f2; border-color: #9aabb9;
+}
+#custom-rule-editor, .achievement_entry { scroll-margin-top: 76px; }

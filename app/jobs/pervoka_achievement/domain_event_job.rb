@@ -5,7 +5,7 @@ module PervokaAchievement
     queue_as :default
 
     def perform(event_name, facts)
-      return unless %w[journal.created attachment.saved time_entry.created wiki.updated issue.assigned issue.self_assigned issue.created issue.closed issue.saved project.closed project.reopened member.created].include?(event_name)
+      return unless RuleCatalog::EVENTS.key?(event_name) && facts.is_a?(Hash) && facts['actor_id']
 
       # Serialize awards for the same actor, including re-deliveries.
       # Redmine's User#lock! locks the account, not the database row.
@@ -50,6 +50,7 @@ module PervokaAchievement
         when 'member.created'
           TeamPlayerAchievement.check_conditions_for_actor(actor) { facts.fetch('team_player') }
         end
+        RuleEngine.evaluate(event_name, actor, facts)
       end
     end
   end

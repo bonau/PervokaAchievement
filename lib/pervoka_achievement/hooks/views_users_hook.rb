@@ -10,11 +10,11 @@ module PervokaAchievement
       def view_layouts_base_body_bottom(context = {})
         return '' unless User.current.logged?
 
-        unnotified = Achievement.where(user_id: User.current.id, notified_at: nil)
+        unnotified = Achievement.where(user_id: User.current.id, notified_at: nil).includes(:custom_achievement_rule)
         return '' if unnotified.empty?
 
         ids = unnotified.map(&:id)
-        titles = unnotified.map { |a| I18n.t(a.locale_prefix(:title)) }
+        titles = unnotified.map { |a| Achievement.text_for(a, :title) }
         Achievement.where(id: ids).update_all(notified_at: Time.current)
 
         context[:controller].send(:render_to_string, {

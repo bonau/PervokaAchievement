@@ -29,6 +29,7 @@ RSpec.describe PervokaAchievement::Patches::AttachmentPatch, type: :model do
       expect(PervokaAchievement::DomainEventJob).to have_received(:perform_later).once
         .with('attachment.saved', {
           'actor_id' => user.id, 'subject_id' => attachment.id, 'occurred_at' => kind_of(String),
+        'schema_version' => 2, 'event_id' => kind_of(String),
           'image_in_project' => false, 'paperwork_eligible' => true
         })
     end
@@ -37,6 +38,7 @@ RSpec.describe PervokaAchievement::Patches::AttachmentPatch, type: :model do
       expect(PervokaAchievement::DomainEventJob).to receive(:perform_later)
         .with('attachment.saved', {
           'actor_id' => user.id, 'subject_id' => attachment.id, 'occurred_at' => kind_of(String),
+        'schema_version' => 2, 'event_id' => kind_of(String),
           'image_in_project' => true, 'paperwork_eligible' => false
         })
       attachment.update!(filename: 'sample.png', description: 'Example description')

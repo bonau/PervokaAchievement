@@ -1,5 +1,6 @@
 <h2 id="achievement-settings-heading"><%= l(:label_achievement_admin) %></h2>
 
+<div class="contextual"><%= link_to l(:label_custom_achievements), admin_custom_achievements_path, class: "icon icon-settings" %></div>
 <p class="subtitle"><%= l(:text_achievement_admin_info) %></p>
 
 <%= form_tag(bulk_update_admin_achievements_path, method: :patch) do %>
