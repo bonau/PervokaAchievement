@@ -20,6 +20,13 @@ RSpec.describe CustomAchievementRule, type: :model do
     expect(described_class.new(attributes.merge(category: 'other', tier: 'other'))).not_to be_valid
   end
 
+  it 'allows disabling an already corrupt rule but never re-enables it' do
+    rule = described_class.create!(attributes.merge(enabled: true))
+    rule.update_columns(condition_json: '{"not":null}')
+    expect(rule.update(enabled: false)).to be(true)
+    expect(rule.reload.update(enabled: true)).to be(false)
+  end
+
   it 'allows draft changes, then seals event, condition and target permanently on enablement' do
     rule = described_class.create!(attributes)
     rule.update!(target_count: 3)

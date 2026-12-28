@@ -92,6 +92,11 @@ class CustomAchievementRule < ActiveRecord::Base
   end
 
   def valid_condition
+    # A damaged persisted rule already fails closed in the worker. Permit
+    # disabling it without rewriting its sealed condition, never enabling it.
+    return if persisted? && enabled_in_database && !enabled? &&
+              !will_save_change_to_condition_json? && !will_save_change_to_event_name? &&
+              !will_save_change_to_target_count?
     expression
   rescue PervokaAchievement::RuleExpression::Invalid
     errors.add(:condition_json, :invalid)

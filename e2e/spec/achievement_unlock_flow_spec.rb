@@ -488,6 +488,8 @@ RSpec.describe 'Achievement Unlock Flow' do
     end
     check 'custom_achievement_rule_enabled'
     expect(page).to have_button('Save', disabled: false)
+    page.evaluate_script('window.scrollTo(0, 0)')
+    take_screenshot('19a_custom_rule_details')
     # Capture the actual scrollable editor and check for viewport overflow.
     page.evaluate_script('document.getElementById("custom-rule-editor").scrollIntoView({block:"start"})')
     expect(page.evaluate_script('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')).to eq(true)
@@ -506,6 +508,17 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page).to have_select('Value', selected: 'True', disabled: true)
     expect(page).to have_field('Value', with: '20', disabled: true)
     expect(page).to have_checked_field('custom_achievement_rule_enabled')
+    expect(page).to have_no_button('Add condition')
+    expect(page).to have_no_button('Remove condition')
+    expect(page.evaluate_script(<<~JS)).to eq(true)
+      (() => {
+        const control = document.querySelector('#custom-rule-editor select:disabled');
+        return control && getComputedStyle(control).color === 'rgb(53, 66, 74)' &&
+          document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2;
+      })()
+    JS
+    page.evaluate_script('window.scrollTo(0, 0)')
+    take_screenshot('20a_custom_rule_saved_details')
     page.evaluate_script('document.getElementById("custom-rule-editor").scrollIntoView({block:"start"})')
     take_screenshot('20_custom_rule_reopened')
 
@@ -545,6 +558,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     progress.call('0/2')
     comment.call('First substantial synthetic comment.')
     progress.call('1/2')
+    page.execute_script('arguments[0].scrollIntoView({block:"center"})', find('.achievement_entry.unlockable', text: custom_title))
     take_screenshot('21_custom_rule_progress')
     comment.call('Second substantial synthetic comment.')
     wait_for_award.call(custom_title)
@@ -554,6 +568,8 @@ RSpec.describe 'Achievement Unlock Flow' do
       expect(page).to have_css('.achievement_points', text: '37')
     end
     expect(find('.score_value').text.to_i).to be >= before_score + 37
+    take_screenshot('22a_score_after_custom_award')
+    page.execute_script('arguments[0].scrollIntoView({block:"center"})', find('.achievement_entry.unlocked', text: custom_title))
     take_screenshot('22_custom_rule_unlocked')
     visit "/users/#{editor_id}"
     expect(page).to have_css('.achievement_profile_list', text: custom_title)

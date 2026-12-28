@@ -393,3 +393,12 @@
   .custom-rule-children { padding-left: 4px; }
   .custom-rule-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Disabled condition controls remain readable: this is a sealed definition,
+   not missing content. Action controls are removed from the sealed tree. */
+.custom-rule-definition input:disabled, .custom-rule-definition select:disabled {
+  color: #35424a; -webkit-text-fill-color: #35424a; opacity: 1;
+  background-color: #edf0f2; border-color: #9aabb9;
+}
+#custom-rule-editor, .achievement_entry { scroll-margin-top: 76px; }

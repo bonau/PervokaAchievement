@@ -13,6 +13,7 @@
     const catalog = JSON.parse(editor.dataset.catalog);
     const labels = JSON.parse(editor.dataset.labels);
     const sealed = editor.dataset.sealed === "true";
+    const enabled = document.getElementById("custom_achievement_rule_enabled");
     const maxDepth = 6, maxNodes = 64, maxChildren = 16;
     let sequence = 0, tree;
     const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -102,7 +103,7 @@
         if (new TextEncoder().encode(json).length > 16384) valid = false;
         else if (!sealed) source.value = json;
       }
-      save.disabled = !valid;
+      save.disabled = !valid && !(sealed && !enabled.checked);
       status.textContent = valid ? "" : labels.invalid;
     }
     function renderNode(node, change, depth) {
@@ -118,10 +119,11 @@
         const children = elem("div", "custom-rule-children");
         node[type].forEach((child, index) => {
           const branch = renderNode(child, replacement => { node[type][index] = replacement; }, depth + 1);
-          branch.append(button(labels.remove, () => { node[type].splice(index, 1); render(); }, node[type].length <= 1));
+          if (!sealed) branch.append(button(labels.remove, () => { node[type].splice(index, 1); render(); }, node[type].length <= 1));
           children.append(branch);
         });
-        box.append(children, button(labels.add, () => { node[type].push(fresh()); render(); },
+        box.append(children);
+        if (!sealed) box.append(button(labels.add, () => { node[type].push(fresh()); render(); },
           node[type].length >= maxChildren || inspect(tree) >= maxNodes));
       } else if (type === "not") {
         box.append(renderNode(node.not, replacement => { node.not = replacement; }, depth + 1));
@@ -167,6 +169,7 @@
     }
     try { tree = JSON.parse(source.value); } catch (_) { tree = null; }
     event.addEventListener("change", () => { tree = fresh(); render(); });
+    enabled.addEventListener("change", sync);
     form.addEventListener("submit", e => { sync(); if (save.disabled) e.preventDefault(); });
     render();
   }
