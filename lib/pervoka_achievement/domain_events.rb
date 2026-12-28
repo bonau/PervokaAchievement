@@ -27,7 +27,7 @@ module PervokaAchievement
     def self.attachment_saved(attachment)
       image = attachment.image?
       image_in_project = image && attachment.project.is_a?(Project)
-      paperwork = !image && PaperworkAchievement.eligible_container?(attachment.container)
+      paperwork = !image && paperwork_container?(attachment.container)
       return unless image_in_project || paperwork
 
       capture(attachment, 'attachment.saved', attachment.author_id, {
@@ -35,6 +35,10 @@ module PervokaAchievement
       })
     rescue StandardError => error
       log_capture_failure('attachment.saved', error)
+    end
+
+    def self.paperwork_container?(container)
+      container.is_a?(Project) || container.is_a?(Issue) || container.is_a?(WikiPage)
     end
 
     def self.time_entry_created(entry)
@@ -57,6 +61,7 @@ module PervokaAchievement
       actor_id = actor.id if actor.is_a?(User)
       common = {
         'tracker_id' => issue.tracker_id, 'tracker_name' => issue.tracker&.name,
+        'tracker_name_normalized' => issue.tracker&.name&.downcase,
         'project_id' => issue.project_id, 'author_id' => issue.author_id,
         'priority_position' => issue.priority&.position
       }
@@ -85,6 +90,7 @@ module PervokaAchievement
       if issue.saved_change_to_status_id? && issue.closed?
         capture(issue, 'issue.closed', actor_id, common.merge(
           'hours_since_created' => issue.created_on && (now - issue.created_on) / 3600.0,
+          'days_until_due' => issue.due_date && (issue.due_date - now.to_date).to_i,
           'speed_runner' => issue.created_on.present? && (now - issue.created_on) < 24.hours,
           'early_bird' => issue.due_date.present? && now.to_date <= issue.due_date,
           'long_haul' => issue.created_on.present? && (now - issue.created_on) >= 30.days,
@@ -95,7 +101,8 @@ module PervokaAchievement
       night = now.hour >= 22 || now.hour < 5
       weekend = now.saturday? || now.sunday?
       capture(issue, 'issue.saved', actor_id, common.merge(
-        'night_owl' => night, 'weekend_warrior' => weekend
+        'night_owl' => night, 'weekend_warrior' => weekend,
+        'local_hour' => now.hour, 'local_weekday' => now.wday
       ), occurred_at: now)
     rescue StandardError => error
       log_capture_failure('issue.saved', error)

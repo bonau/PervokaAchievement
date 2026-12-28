@@ -1,0 +1,272 @@
+[
+  {
+    "key": "builtin:first_comment",
+    "legacy_type": "FirstCommentAchievement",
+    "event": "journal.created",
+    "condition": {
+      "field": "notes_present",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:detailed_reporter",
+    "legacy_type": "DetailedReporterAchievement",
+    "event": "journal.created",
+    "condition": {
+      "all": [
+        {
+          "field": "notes_present",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "notes_length",
+          "op": "gte",
+          "value": 200
+        }
+      ]
+    }
+  },
+  {
+    "key": "builtin:attach_a_picture",
+    "legacy_type": "AttachAPictureAchievement",
+    "event": "attachment.saved",
+    "condition": {
+      "field": "image_in_project",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:paperwork",
+    "legacy_type": "PaperworkAchievement",
+    "event": "attachment.saved",
+    "condition": {
+      "field": "paperwork_eligible",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:time_tracker",
+    "legacy_type": "TimeTrackerAchievement",
+    "event": "time_entry.created",
+    "condition": {
+      "always": true
+    }
+  },
+  {
+    "key": "builtin:wiki_editor",
+    "legacy_type": "WikiEditorAchievement",
+    "event": "wiki.updated",
+    "condition": {
+      "always": true
+    }
+  },
+  {
+    "key": "builtin:first_love",
+    "legacy_type": "FirstLoveAchievement",
+    "event": "issue.assigned",
+    "condition": {
+      "field": "first_love",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:self_assigned",
+    "legacy_type": "SelfAssignedAchievement",
+    "event": "issue.self_assigned",
+    "condition": {
+      "always": true
+    }
+  },
+  {
+    "key": "builtin:create_first_issue",
+    "legacy_type": "CreateFirstIssueAchievement",
+    "event": "issue.created",
+    "condition": {
+      "field": "first_issue",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:bug_hunter",
+    "legacy_type": "BugHunterAchievement",
+    "event": "issue.created",
+    "condition": {
+      "field": "tracker_name_normalized",
+      "op": "eq",
+      "value": "bug"
+    },
+    "legacy_condition": {
+      "field": "bug",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:multi_tracker",
+    "legacy_type": "MultiTrackerAchievement",
+    "event": "issue.created",
+    "condition": {
+      "aggregate": "distinct_trackers_by_author",
+      "op": "gte",
+      "value": 3
+    },
+    "legacy_condition": {
+      "field": "multi_tracker",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:resolve_first_issue",
+    "legacy_type": "ResolveFirstIssueAchievement",
+    "event": "issue.closed",
+    "condition": {
+      "always": true
+    }
+  },
+  {
+    "key": "builtin:speed_runner",
+    "legacy_type": "SpeedRunnerAchievement",
+    "event": "issue.closed",
+    "condition": {
+      "field": "hours_since_created",
+      "op": "lt",
+      "value": 24
+    },
+    "legacy_condition": {
+      "field": "speed_runner",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:early_bird",
+    "legacy_type": "EarlyBirdAchievement",
+    "event": "issue.closed",
+    "condition": {
+      "field": "days_until_due",
+      "op": "gte",
+      "value": 0
+    },
+    "legacy_condition": {
+      "field": "early_bird",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:long_haul",
+    "legacy_type": "LongHaulAchievement",
+    "event": "issue.closed",
+    "condition": {
+      "field": "hours_since_created",
+      "op": "gte",
+      "value": 720
+    },
+    "legacy_condition": {
+      "field": "long_haul",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:priority_expert",
+    "legacy_type": "PriorityExpertAchievement",
+    "event": "issue.closed",
+    "condition": {
+      "field": "priority_position",
+      "op": "lte",
+      "value": 2
+    },
+    "legacy_condition": {
+      "field": "priority_expert",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:night_owl",
+    "legacy_type": "NightOwlAchievement",
+    "event": "issue.saved",
+    "condition": {
+      "any": [
+        {
+          "field": "local_hour",
+          "op": "gte",
+          "value": 22
+        },
+        {
+          "field": "local_hour",
+          "op": "lt",
+          "value": 5
+        }
+      ]
+    },
+    "legacy_condition": {
+      "field": "night_owl",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:weekend_warrior",
+    "legacy_type": "WeekendWarriorAchievement",
+    "event": "issue.saved",
+    "condition": {
+      "any": [
+        {
+          "field": "local_weekday",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "local_weekday",
+          "op": "eq",
+          "value": 6
+        }
+      ]
+    },
+    "legacy_condition": {
+      "field": "weekend_warrior",
+      "op": "eq",
+      "value": true
+    }
+  },
+  {
+    "key": "builtin:close_project",
+    "legacy_type": "CloseProjectAchievement",
+    "event": "project.closed",
+    "condition": {
+      "always": true
+    }
+  },
+  {
+    "key": "builtin:it_must_be_kidding",
+    "legacy_type": "ItMustBeKiddingAchievement",
+    "event": "project.reopened",
+    "condition": {
+      "always": true
+    }
+  },
+  {
+    "key": "builtin:team_player",
+    "legacy_type": "TeamPlayerAchievement",
+    "event": "member.created",
+    "condition": {
+      "aggregate": "active_memberships",
+      "op": "gte",
+      "value": 3
+    },
+    "legacy_condition": {
+      "field": "team_player",
+      "op": "eq",
+      "value": true
+    }
+  }
+]

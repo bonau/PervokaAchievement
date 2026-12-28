@@ -16,7 +16,15 @@ module PervokaAchievement
       end
 
       def award(achievement)
-        achievement.create(user: self)
+        seed = BuiltinRules.for_type(achievement.name)
+        return achievement.create(user: self) unless seed
+
+        User.transaction do
+          next unless User.lock.find_by(id: id)
+          next if awarded?(achievement)
+
+          achievement.create(user: self)
+        end
       end
 
       def achievement_score

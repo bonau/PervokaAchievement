@@ -29,7 +29,7 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
                               author_id: user.id, assigned_to_id: user.id,
                               status_id: 1, priority: IssuePriority.first)
     expect(events).to include(['issue.created', hash_including('actor_id' => user.id,
-      'subject_id' => new_issue.id, 'first_issue' => true, 'bug' => true)])
+      'subject_id' => new_issue.id, 'first_issue' => true, 'bug' => true, 'tracker_name_normalized' => 'bug')])
     expect(events).to include(['issue.assigned', hash_including('actor_id' => user.id, 'first_love' => true)])
     expect(events).to include(['issue.self_assigned', hash_including('actor_id' => user.id)])
     expect(events.inspect).not_to include('Synthetic secret')
@@ -39,7 +39,7 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     travel_to(Time.zone.local(2026, 12, 21, 21, 59)) do
       issue.update!(subject: 'Ordinary edit before night')
     end
-    expect(events).to include(['issue.saved', hash_including('actor_id' => user.id, 'night_owl' => false, 'weekend_warrior' => false)])
+    expect(events).to include(['issue.saved', hash_including('actor_id' => user.id, 'night_owl' => false, 'weekend_warrior' => false, 'local_hour' => 21, 'local_weekday' => 1)])
     events.clear
     travel_to(Time.zone.local(2026, 12, 21, 22, 0)) do
       Issue.transaction do
@@ -90,7 +90,7 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     end
     name, payload = events.find { |event, _| event == 'issue.closed' }
     expect(payload).to include('actor_id' => user.id, 'speed_runner' => true,
-                               'early_bird' => true, 'long_haul' => false)
+                               'early_bird' => true, 'long_haul' => false, 'days_until_due' => 0)
     expect(issue.reload.closed?).to be(false)
     User.current = other
     2.times { PervokaAchievement::DomainEventJob.perform_now(name, payload) }

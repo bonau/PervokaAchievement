@@ -1,4 +1,4 @@
-# Custom achievements in v1.2
+# Custom achievements (v1.2+)
 
 Open **Administration → Achievement Settings → Custom achievements → New custom achievement**.
 Create a draft, choose the event and use the nested condition editor. Set title, description,
@@ -66,31 +66,33 @@ event; background evaluation has a defensive per-event cap.
   event history is stored. Receipt and award commit together. A failed rule is logged with
   its ID and exception class, without payload, and does not roll back the source action.
 - Rules are not retroactive. An old v1.1 queued packet still receives the existing built-in
-  handling, but lacks the schema version and event UUID required by custom rules. Configure
+  seed-rule evaluation, but lacks the schema version and event UUID required by custom rules. Configure
   a durable ActiveJob adapter for production; enqueue outages can miss awards as in v1.1.
 - REST continues to expose existing keys for all legacy awards. Custom awards use stable
   `type: "CustomRule:<id>"` and `name: "custom_rule_<id>"` plus the custom display text,
   not internal rule expressions. For subscribers to `achievement_unlocked`, custom records
   include `achievement_definition` alongside the existing compatibility fields.
 - Existing programmatic class registrations and explicit legacy checks remain supported in
-  v1.x. New administrative conditions do not create Ruby classes. v1.3 will migrate built-ins
+  v1.x. New administrative conditions do not create Ruby classes. v1.3 migrates built-ins
   into the same engine; v1.4 completes same-page notifications and migration preparation;
   v2.0 retires the legacy subclass/patch and synchronous condition paths.
 
-Back up the database and apply the ordinary plugin migration before deploying v1.2. Stop
+Back up the database and apply the ordinary plugin migration before deploying v1.2 or later. Stop
 and drain workers during a coordinated upgrade. Do not downgrade by dropping the new tables
 if custom rules or awards are in use; that is data loss. Disabling a rule hides future
 locked entries while leaving previously unlocked history visible.
 
-## Planned built-in identity bridge (v1.3–v2.0)
+## Built-in identity bridge (v1.3–v2.0)
 
-The later seed migration must define an explicit code-owned mapping from the 21 legacy
-STI names (and their existing setting/progress keys) to stable seed identities. It must
-not derive identifiers from labels, condition JSON, Ruby constants supplied by an admin,
-or regenerated numeric IDs. Existing awards, overrides and progress must resolve to the
-same identity before and after seed activation; the compatibility projection keeps legacy
-REST types/names stable and prevents double evaluation/award. Existing programmatic registration,
-award, progress and subscriber contracts remain supported throughout 1.x. At v2.0, preserve
-compatible API behavior with an adapter and document any necessary migration of the
-legacy class-based contract. v1.2 intentionally does not migrate legacy tables or remove
-registered achievement classes.
+v1.3 ships a versioned, code-owned [JSON seed manifest](../config/builtin_achievement_rules.json)
+for all 21 built-ins, evaluated by the same RuleExpression interpreter. The seed IDs map
+explicitly and one-to-one to legacy STI names (and the same setting/progress keys); no
+duplicated custom-rule row or numeric ID is allocated. Existing REST types, names, history
+and points are unchanged. The v1.1 unversioned and v1.2 schema 2 packets select the legacy
+JSON expression where necessary. Schema 3 packets use the raw typed snapshot comparisons
+and retain the old boolean fields because they are part of the v1.2 custom-rule catalog.
+The existing custom rules still accept valid schema 2 packets.
+
+See [Built-in rules](BUILTIN_RULES.md) for the mapping, supported packet versions, and v2.0
+migration boundary. Existing programmatic registrations, awards, progress and subscribers
+remain supported throughout 1.x.

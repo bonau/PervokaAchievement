@@ -23,7 +23,8 @@
       <tbody>
         <% @achievement_classes.each do |klass| %>
           <% setting = @settings[klass.name] || AchievementSetting.new(enabled: true) %>
-          <tr class="<%= cycle('odd', 'even') %>">
+          <% seed = PervokaAchievement::BuiltinRules.for_type(klass.name) %>
+          <tr class="<%= cycle('odd', 'even') %>"<% if seed %> data-rule-source="builtin"<% end %>>
             <td class="center">
               <%= hidden_field_tag "settings[#{klass.name}][enabled]", '0' %>
               <label class="sr-only" for="settings_<%= klass.parameter_name %>_enabled"><%= l(:field_enabled) %> - <%= l(klass.locale_prefix(:title)) %></label>
@@ -32,6 +33,9 @@
             <td>
               <%= l(klass.locale_prefix(:title)) %>
               <br /><span class="description"><%= klass.parameter_name %></span>
+              <% if seed %>
+                <br /><span class="description"><%= l(:label_builtin_rule) %>: <%= seed.event_name %></span>
+              <% end %>
             </td>
             <td><%= l(:"achievement.category.#{klass.category}") %></td>
             <td><span class="achievement_tier tier_<%= klass.tier %>"><%= l(:"achievement.tier.#{klass.tier}") %></span></td>

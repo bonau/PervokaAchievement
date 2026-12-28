@@ -3,18 +3,20 @@ module PervokaAchievement
   # Values are scalar committed snapshots. Aggregate names are fixed calculations,
   # never user-supplied queries or method paths.
   module RuleCatalog
-    SCHEMA_VERSION = 2
+    SCHEMA_VERSION = 3
+    SUPPORTED_SCHEMA_VERSIONS = [2, SCHEMA_VERSION].freeze
     COMMON_FIELDS = { 'actor_id' => 'number', 'subject_id' => 'number' }.freeze
-    ISSUE = { 'tracker_id' => 'number', 'tracker_name' => 'string',
+    ISSUE = { 'tracker_id' => 'number', 'tracker_name' => 'string', 'tracker_name_normalized' => 'string',
               'project_id' => 'number', 'author_id' => 'number',
               'priority_position' => 'number' }.freeze
     EVENTS = {
       'issue.created' => ISSUE.merge('first_issue' => 'boolean', 'bug' => 'boolean', 'multi_tracker' => 'boolean'),
-      'issue.closed' => ISSUE.merge('hours_since_created' => 'number', 'speed_runner' => 'boolean',
+      'issue.closed' => ISSUE.merge('hours_since_created' => 'number', 'days_until_due' => 'number', 'speed_runner' => 'boolean',
                                     'early_bird' => 'boolean', 'long_haul' => 'boolean', 'priority_expert' => 'boolean'),
       'issue.assigned' => ISSUE.merge('first_love' => 'boolean'),
       'issue.self_assigned' => ISSUE,
-      'issue.saved' => ISSUE.merge('night_owl' => 'boolean', 'weekend_warrior' => 'boolean'),
+      'issue.saved' => ISSUE.merge('night_owl' => 'boolean', 'weekend_warrior' => 'boolean',
+                                    'local_hour' => 'number', 'local_weekday' => 'number'),
       'journal.created' => { 'notes_present' => 'boolean', 'notes_length' => 'number' },
       'attachment.saved' => { 'image_in_project' => 'boolean', 'paperwork_eligible' => 'boolean' },
       'time_entry.created' => { 'hours' => 'number', 'project_id' => 'number' },

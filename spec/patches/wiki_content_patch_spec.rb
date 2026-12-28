@@ -18,7 +18,7 @@ RSpec.describe PervokaAchievement::Patches::WikiContentPatch, type: :model do
     expect(PervokaAchievement::DomainEventJob).to have_received(:perform_later).once
       .with('wiki.updated', {
         'actor_id' => user.id, 'subject_id' => content.id, 'occurred_at' => kind_of(String),
-        'schema_version' => 2, 'event_id' => kind_of(String)
+        'schema_version' => PervokaAchievement::RuleCatalog::SCHEMA_VERSION, 'event_id' => kind_of(String)
       })
   end
 
@@ -29,7 +29,7 @@ RSpec.describe PervokaAchievement::Patches::WikiContentPatch, type: :model do
     expect(PervokaAchievement::DomainEventJob).to have_received(:perform_later).once
       .with('wiki.updated', {
         'actor_id' => user.id, 'subject_id' => first_content.id, 'occurred_at' => kind_of(String),
-        'schema_version' => 2, 'event_id' => kind_of(String)
+        'schema_version' => PervokaAchievement::RuleCatalog::SCHEMA_VERSION, 'event_id' => kind_of(String)
       })
   end
 
