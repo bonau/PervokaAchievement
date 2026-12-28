@@ -81,3 +81,16 @@ Back up the database and apply the ordinary plugin migration before deploying v1
 and drain workers during a coordinated upgrade. Do not downgrade by dropping the new tables
 if custom rules or awards are in use; that is data loss. Disabling a rule hides future
 locked entries while leaving previously unlocked history visible.
+
+## Planned built-in identity bridge (v1.3–v2.0)
+
+The later seed migration must define an explicit code-owned mapping from the 21 legacy
+STI names (and their existing setting/progress keys) to stable seed identities. It must
+not derive identifiers from labels, condition JSON, Ruby constants supplied by an admin,
+or regenerated numeric IDs. Existing awards, overrides and progress must resolve to the
+same identity before and after seed activation; the compatibility projection keeps legacy
+REST types/names stable and prevents double evaluation/award. Existing programmatic registration,
+award, progress and subscriber contracts remain supported throughout 1.x. At v2.0, preserve
+compatible API behavior with an adapter and document any necessary migration of the
+legacy class-based contract. v1.2 intentionally does not migrate legacy tables or remove
+registered achievement classes.

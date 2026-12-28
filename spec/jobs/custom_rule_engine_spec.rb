@@ -50,6 +50,25 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
     expect(rule.achievements.count).to eq(1)
   end
 
+  it 'keeps identity, progress and one award when the administrator renames a rule' do
+    rule = CustomAchievementRule.create!(attributes.merge(target_count: 2))
+    key = rule.name
+    first = facts
+    run_event(first)
+    rule.update!(title: 'Renamed in progress')
+    expect(rule.reload.name).to eq(key)
+    expect(CustomAchievementReceipt.progresses_for(actor, [rule])[key].current_count).to eq(1)
+    run_event(first)
+    expect(rule.custom_achievement_receipts.count).to eq(1)
+    run_event(facts)
+    award_id = rule.achievements.first.id
+    rule.update!(title: 'Renamed after award')
+    run_event(facts)
+    expect(rule.achievements.pluck(:id)).to eq([award_id])
+    expect(Achievement.find(award_id).definition.name).to eq(key)
+    expect(Achievement.text_for(Achievement.find(award_id), :title)).to eq('Renamed after award')
+  end
+
   it 'does not evaluate pre-enable, disabled, re-enabled-old or v1.1 packets but preserves existing progress' do
     old = facts
     rule = CustomAchievementRule.create!(attributes.merge(target_count: 2))
