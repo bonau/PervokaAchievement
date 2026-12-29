@@ -10,7 +10,10 @@
   const csrf = document.querySelector('meta[name="csrf-token"]');
   const expectedUser = container.dataset.userId;
   const leaseMs = Number(container.dataset.leaseSeconds) * 1000;
-  const intervalMs = 3000;
+  const allowedIntervals = [0, 3, 5, 10, 15, 30, 60];
+  const configuredInterval = Number(container.dataset.pollInterval);
+  let intervalMs = (allowedIntervals.includes(configuredInterval) ? configuredInterval : 3) * 1000;
+  let emptyChecks = 0;
   let stopped = false;
   let running = false;
   let timer;
@@ -28,7 +31,22 @@
 
   function schedule(delay) {
     clearTimeout(timer);
-    if (!stopped && !document.hidden) timer = setTimeout(tick, delay);
+    if (!stopped && !document.hidden && (intervalMs > 0 || pending)) timer = setTimeout(tick, delay);
+  }
+
+  function nextDelay() {
+    // Empty foreground checks slow down; ACK retries remain prompt and
+    // configuration is refreshed in each successful claim response.
+    const base = intervalMs || 3000;
+    if (pending) return Math.min(3000 * Math.pow(2, failures), 10000);
+    if (failures > 0) return Math.min(base * Math.pow(2, failures), 60000);
+    if (emptyChecks === 0) return base;
+    return Math.min(base * Math.pow(2, Math.max(0, emptyChecks - 1)), Math.max(base, 30000));
+  }
+
+  function resume() {
+    emptyChecks = 0;
+    schedule(0);
   }
 
   function stop() {
@@ -115,20 +133,24 @@
     try {
       if (pending && performance.now() >= pending.deadline) discard(pending);
       if (!pending) {
+        if (intervalMs === 0) return;
         // No more than one outstanding request per page. Leave a batch
         // visible long enough to avoid crowding the next batch.
         if (container.querySelector('.achievement_toast.show')) {
-          schedule(intervalMs);
           return;
         }
         const start = performance.now();
         const response = await request(container.dataset.claimUrl, {});
         const packet = await response.json();
+        if (allowedIntervals.includes(packet.poll_interval)) intervalMs = packet.poll_interval * 1000;
         if (packet.token && Array.isArray(packet.notifications) &&
             packet.notifications.length > 0 && packet.notifications.every(entry =>
               Number.isSafeInteger(entry.id) && typeof entry.message === 'string')) {
           pending = { token: packet.token, elements: packet.notifications.map(buildToast),
             deadline: start + leaseMs, displayed: false };
+          emptyChecks = 0;
+        } else {
+          emptyChecks = Math.min(emptyChecks + 1, 6);
         }
       }
 
@@ -146,14 +168,14 @@
       failures = Math.min(failures + 1, 4);
     } finally {
       running = false;
-      schedule(intervalMs * Math.pow(2, failures));
+      schedule(nextDelay());
     }
   }
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearTimeout(timer);
-    else schedule(0);
+    else resume();
   });
-  window.addEventListener('pageshow', () => schedule(0));
+  window.addEventListener('pageshow', resume);
   schedule(0);
 })();

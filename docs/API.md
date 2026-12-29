@@ -189,6 +189,7 @@ All achievement endpoints (both HTML and JSON) require the `view_achievements` p
 
 The v1.4 claims/acknowledgments are private browser-session POST actions guarded by
 CSRF, `view_achievements`, and current user identity; they are not additional public
-REST endpoints and do not accept API-key impersonation or a target user. Integration
+REST endpoints and do not accept API-key impersonation or a target user. They
+require a valid existing session without extending its idle deadline. Integration
 plugins should continue subscribing to committed `achievement_unlocked` events,
 not call internal notification routes.

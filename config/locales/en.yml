@@ -1,4 +1,8 @@
 en:
+  label_achievement_notification_poll_interval: "Live notification check interval"
+  label_achievement_notification_page_load_only: "Page load only (disable polling)"
+  text_achievement_notification_seconds: "%{count} seconds"
+  text_achievement_notification_poll_interval: "Empty checks gradually slow down. Page-load notifications and email remain available."
   permission_view_achievements: View achievements
   project_module_pervoka_achievement: Achievements
   label_achievement_admin: Achievement Settings

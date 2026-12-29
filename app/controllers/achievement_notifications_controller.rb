@@ -5,7 +5,10 @@ class AchievementNotificationsController < ApplicationController
   # These endpoints intentionally use the browser session and CSRF
   # protection; the existing REST authentication contract is not extended.
   def claim
-    render json: PervokaAchievement::NotificationClaims.claim(User.current)
+    interval = PervokaAchievement::NotificationSettings.poll_interval
+    return head :forbidden if interval.zero?
+
+    render json: PervokaAchievement::NotificationClaims.claim(User.current).merge(poll_interval: interval)
   end
 
   def acknowledge
@@ -20,9 +23,32 @@ class AchievementNotificationsController < ApplicationController
 
   private
 
-  def notification_access
+  # Replace only the inherited expiration callback for this controller.
+  # Background delivery requires an existing browser session and must not
+  # create/renew one. The normal Redmine user setup and other guards remain.
+  def session_expiration
     response.headers['Cache-Control'] = 'private, no-store'
-    if api_request? || !User.current.logged?
+    Setting.check_cache
+    if api_request? || session[:user_id].blank? || session[:tk].blank?
+      return head :unauthorized
+    end
+
+    token = Token.where(user_id: session[:user_id], action: 'session', value: session[:tk].to_s)
+    clock = Time.current
+    columns = Token.arel_table
+    token = token.where(columns[:updated_on].not_eq(nil))
+    if Setting.session_lifetime?
+      token = token.where(columns[:created_on].gt(clock - Setting.session_lifetime.to_i.minutes))
+    end
+    if Setting.session_timeout?
+      token = token.where(columns[:updated_on].gt(clock - Setting.session_timeout.to_i.minutes))
+    end
+    head :unauthorized unless token.exists?
+  end
+
+  def notification_access
+    if api_request? || !User.current.logged? || !User.current.active? ||
+       User.current.id.to_s != session[:user_id].to_s
       head :unauthorized
       return
     end

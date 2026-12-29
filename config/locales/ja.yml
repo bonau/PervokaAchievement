@@ -1,4 +1,8 @@
 ja:
+  label_achievement_notification_poll_interval: "リアルタイム通知の確認間隔"
+  label_achievement_notification_page_load_only: "ページ読み込み時のみ（ポーリング無効）"
+  text_achievement_notification_seconds: "%{count} 秒"
+  text_achievement_notification_poll_interval: "通知がない場合は確認間隔が徐々に長くなります。ページ読み込み時の通知とメールは引き続き利用できます。"
   permission_view_achievements: 実績を表示
   project_module_pervoka_achievement: 実績システム
   label_achievement_admin: 実績設定

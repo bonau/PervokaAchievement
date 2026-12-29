@@ -78,7 +78,7 @@ When a user unlocks an achievement:
 
 1. **Email** — a notification email is sent immediately.
 2. **Toast** — an already-open, visible Redmine page checks for its user's newly
-   committed awards every three seconds when idle and displays an in-app popup
+   committed awards at a configurable interval (initially three seconds, backing off to 30 seconds after repeated empty responses) and displays an in-app popup
    (auto-dismisses after six seconds). A full page load also includes a fallback
    batch. No separate broker, WebSocket setup, OS or browser push service is
    required.
@@ -89,11 +89,18 @@ lost or a browser closes before acknowledgment, the unacknowledged award becomes
 available after the lease expires; a subsequent active page or reload can recover
 it. If a client displays a toast but closes before acknowledgment, a replay can
 occur; this is recoverable delivery, not distributed exactly-once rendering.
-Background tabs do not poll. Failed requests back off to avoid flooding Redmine.
+Background tabs do not poll. Empty and failed requests back off to reduce load.
+In **Administration > Plugins > Pervoka Achievement > Configure**, choose the initial
+interval (3, 5, 10, 15, 30 or 60 seconds) or page-load-only mode. Disabling live
+checks still permits page-load fallback and acknowledgment. Existing open pages
+receive the new interval on their next successful check; disabling stops their
+next live claim. Notifications require an existing valid session and respect
+Redmine session lifetime and idle policy without counting notification checks as
+interactive activity.
 A user needs the `view_achievements` permission even for their own notifications.
 Revocation stops future delivery. Historical `notified_at` values are retained.
 
-Both notifications are automatic and cannot be individually disabled. To prevent notifications for a specific achievement, disable the achievement in the admin panel.
+Email and page-load notifications remain automatic. To prevent notifications for a specific achievement, disable the achievement in the admin panel.
 
 ## REST API
 

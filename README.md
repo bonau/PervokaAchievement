@@ -193,7 +193,8 @@ Priority Expert uses a priority strictly above the active configured default. Lo
 ### Same-page notifications (v1.4)
 
 Foreground pages receive committed awards using bounded same-origin checks every
-three seconds while idle. Page-load fallback uses the same database claim/ACK
+three seconds initially, backing off when no new awards are available. Administrators
+can configure the interval or use only page-load delivery. Page-load fallback uses the same database claim/ACK
 mechanism, including recovery of an unacknowledged claim after its 30-second lease.
 No additional broker is required; notification visibility follows the existing
 permission. See [administration guide](docs/ADMINISTRATION.md#notifications) for

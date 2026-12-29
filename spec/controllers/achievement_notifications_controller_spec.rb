@@ -1,6 +1,8 @@
 require_relative '../spec_helper'
 
 RSpec.describe AchievementNotificationsController, type: :controller do
+  include ActiveSupport::Testing::TimeHelpers
+
   fixtures :users, :projects, :roles, :members, :member_roles, :enabled_modules
 
   let(:user) { User.find(2) }
@@ -95,11 +97,122 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     Setting.rest_api_enabled = previous
   end
 
+
+  describe 'existing browser session' do
+    around do |example|
+      lifetime, timeout = Setting.session_lifetime, Setting.session_timeout
+      Setting.session_lifetime = '0'
+      Setting.session_timeout = '30'
+      example.run
+    ensure
+      Setting.session_lifetime = lifetime
+      Setting.session_timeout = timeout
+    end
+
+    let(:session_token) { Token.find_by!(action: 'session', user_id: user.id, value: request.session[:tk]) }
+
+    it 'keeps both token timestamps unchanged across successive claims and acknowledgements' do
+      token = session_token
+      baseline = 3.minutes.ago.change(usec: 0)
+      token.update_columns(created_on: baseline, updated_on: baseline)
+      award = FirstLoveAchievement.create!(user: user)
+
+      [0, 4, 12, 25].each do |minutes|
+        travel_to(baseline + minutes.minutes + 2.minutes) do
+          post :claim, params: { expected_user_id: user.id }
+          expect(response).to have_http_status(:ok)
+          packet = JSON.parse(response.body)
+          if packet['token']
+            post :acknowledge, params: { expected_user_id: user.id, token: packet['token'] }
+            expect(response).to have_http_status(:no_content)
+          end
+          expect(token.reload.updated_on.to_i).to eq(baseline.to_i)
+          expect(token.created_on.to_i).to eq(baseline.to_i)
+        end
+      end
+      expect(award.reload.notified_at).to be_present
+    end
+
+    it 'returns unauthorized at the idle deadline for claim and acknowledgement without renewing or auto-signing in' do
+      token = session_token
+      baseline = 30.minutes.ago.change(usec: 0)
+      token.update_columns(created_on: baseline, updated_on: baseline)
+      award = FirstLoveAchievement.create!(user: user)
+      claim = PervokaAchievement::NotificationClaims.claim(user)
+      expect(controller).not_to receive(:try_to_autologin)
+      travel_to(baseline + 30.minutes) do
+        post :claim, params: { expected_user_id: user.id }
+        expect(response).to have_http_status(:unauthorized)
+        expect(response.headers['Cache-Control']).to include('no-store')
+        post :acknowledge, params: { expected_user_id: user.id, token: claim[:token] }
+        expect(response).to have_http_status(:unauthorized)
+      end
+      expect(award.reload.notified_at).to be_nil
+      expect(token.reload.updated_on.to_i).to eq(baseline.to_i)
+    end
+
+    it 'rejects a lifetime-expired token even if activity was recent' do
+      Setting.session_lifetime = '60'
+      token = session_token
+      token.update_columns(created_on: 61.minutes.ago, updated_on: 1.minute.ago)
+      post :claim, params: { expected_user_id: user.id }
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'accepts unexpired tokens when both time limits are disabled but still rejects revoked tokens' do
+      Setting.session_timeout = '0'
+      token = session_token
+      token.update_columns(created_on: 7.days.ago, updated_on: 7.days.ago)
+      post :claim, params: { expected_user_id: user.id }
+      expect(response).to have_http_status(:ok)
+      token.destroy!
+      post :claim, params: { expected_user_id: user.id }
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'never uses a persistent autologin cookie to start a background session' do
+      request.session.delete(:user_id)
+      request.session.delete(:tk)
+      cookies[controller.send(:autologin_cookie_name)] = user.generate_autologin_token
+      expect(controller).not_to receive(:try_to_autologin)
+      post :claim, params: { expected_user_id: user.id }
+      expect(response).to have_http_status(:unauthorized)
+      expect(request.session[:user_id]).to be_nil
+    end
+
+    it 'cannot use another user session token' do
+      request.session[:tk] = other.generate_session_token
+      post :claim, params: { expected_user_id: user.id }
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
+
+  describe 'administrator polling policy' do
+    it 'provides the current interval to existing pages' do
+      allow(Setting).to receive(:plugin_pervoka_achievement).and_return('notification_poll_interval' => '15')
+      post :claim, params: { expected_user_id: user.id }
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body).fetch('poll_interval')).to eq(15)
+    end
+
+    it 'stops claims when polling is disabled without blocking acknowledgements of page-load notifications' do
+      allow(Setting).to receive(:plugin_pervoka_achievement).and_return('notification_poll_interval' => '0')
+      award = FirstLoveAchievement.create!(user: user)
+      post :claim, params: { expected_user_id: user.id }
+      expect(response).to have_http_status(:forbidden)
+      expect(award.reload.notification_claim_token).to be_nil
+      batch = PervokaAchievement::NotificationClaims.claim(user)
+      post :acknowledge, params: { expected_user_id: user.id, token: batch[:token] }
+      expect(response).to have_http_status(:no_content)
+      expect(award.reload.notified_at).to be_present
+    end
+  end
+
   it 'has no anonymous claim access' do
     request.session.delete(:user_id)
     User.current = User.anonymous
     post :claim, params: { expected_user_id: user.id }
-    expect(response.status).to be_in([302, 401, 403])
+    expect(response).to have_http_status(:unauthorized)
     expect(response.body).not_to include('notifications')
   end
 end

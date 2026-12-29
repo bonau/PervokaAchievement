@@ -668,7 +668,7 @@ RSpec.describe 'Achievement Unlock Flow' do
         award_member_time.call('Synthetic live notification')
         expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 0)
       end
-      expect(page).to have_css('.achievement_toast.show .achievement_toast_text', text: live_title, wait: 12)
+      expect(page).to have_css('.achievement_toast.show .achievement_toast_text', text: live_title, wait: 40)
       expect(page.current_path).to eq(member_path)
       expect(page.evaluate_script('window.pervokaSamePageProof')).to eq('member-page-stays-open')
       take_screenshot('26_live_notification_same_page')
@@ -714,7 +714,7 @@ RSpec.describe 'Achievement Unlock Flow' do
         award_member_time.call('Synthetic fallback notification')
         expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
       end
-      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 16
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 40
       until page.evaluate_script('Boolean(window.pervokaLostClaim)')
         raise 'Expected a successful claim response to be dropped' if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
         sleep 0.25
@@ -730,6 +730,44 @@ RSpec.describe 'Achievement Unlock Flow' do
       visit member_path
       sleep 3.2
       expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
+
+      puts "\n  Phase 19: administrator can disable live polling while preserving page-load delivery"
+      disabled_title = 'Page-load notification only'
+      Capybara.using_session(:notification_admin) do
+        visit '/settings/plugin/pervoka_achievement'
+        if page.has_field?('sudo_password', wait: 1)
+          fill_in 'sudo_password', with: NEW_ADMIN_PASS
+          click_button 'Submit'
+        end
+        expect(page).to have_select('settings_notification_poll_interval', selected: '3 seconds')
+        select 'Page load only (disable polling)', from: 'settings_notification_poll_interval'
+        click_button 'Apply'
+        expect(page).to have_select('settings_notification_poll_interval', selected: 'Page load only (disable polling)')
+        take_screenshot('30_notification_admin_settings')
+        create_notice_rule.call(disabled_title)
+        award_member_time.call('Synthetic page-load-only notification')
+      end
+      # This already-open page must not receive the new award, including
+      # a stale page issuing an explicit claim after the setting changed.
+      status = page.evaluate_async_script(<<~JS)
+        const done = arguments[arguments.length - 1];
+        const cfg = document.getElementById('achievement-toast-container').dataset;
+        fetch(cfg.claimUrl, {
+          method: 'POST', credentials: 'same-origin',
+          headers: {'Content-Type':'application/json', 'Accept':'application/json',
+            'X-CSRF-Token':document.querySelector('meta[name="csrf-token"]').content},
+          body: JSON.stringify({expected_user_id: cfg.userId})
+        }).then(response => done(response.status)).catch(() => done(0));
+      JS
+      expect(status).to eq(403)
+      expect(page).to have_no_css('.achievement_toast_text', text: disabled_title, wait: 0)
+      visit member_path
+      expect(page).to have_css('#achievement-toast-container[data-poll-interval="0"]')
+      expect(page).to have_css('.achievement_toast.show .achievement_toast_text', text: disabled_title)
+      take_screenshot('31_page_load_only_notification')
+      expect(page).to have_no_css('.achievement_toast_text', text: disabled_title, wait: 10)
+      visit member_path
+      expect(page).to have_no_css('.achievement_toast_text', text: disabled_title, wait: 0)
     ensure
       Capybara.using_session(:notification_admin) { page.driver.quit }
     end

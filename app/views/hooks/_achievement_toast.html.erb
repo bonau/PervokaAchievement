@@ -4,6 +4,7 @@
      data-user-id="<%= notification_user_id %>"
      data-close-label="<%= l(:button_close) %>"
      data-initial-token="<%= batch[:token] %>"
+     data-poll-interval="<%= PervokaAchievement::NotificationSettings.poll_interval %>"
      data-lease-seconds="<%= PervokaAchievement::NotificationClaims::LEASE.to_i %>">
   <% batch[:notifications].each do |entry| %>
     <div class="achievement_toast" data-award-id="<%= entry[:id] %>">

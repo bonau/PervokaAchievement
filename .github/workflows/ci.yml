@@ -152,6 +152,9 @@ jobs:
           tar -tzf /tmp/pervoka_achievement.tar.gz | grep -Fx pervoka_achievement/init.rb
           unzip -l /tmp/pervoka_achievement.zip | grep -F pervoka_achievement/init.rb
 
+      - name: Check notification polling behavior
+        run: node --test e2e/js/notification_polling_test.js
+
       - name: Check for Common Issues
         run: |
           echo "Checking for common issues..."
