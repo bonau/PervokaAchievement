@@ -65,28 +65,6 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
     expect(user.awarded?(PriorityExpertAchievement)).to be(false)
   end
 
-  it 'retries transient evaluation failures instead of silently losing the event' do
-    previous = described_class.queue_adapter
-    adapter = ActiveJob::QueueAdapters::TestAdapter.new
-    described_class.queue_adapter = adapter
-    failure = ActiveRecord::Deadlocked.new('synthetic transient error')
-    allow(PervokaAchievement::BuiltinRules).to receive(:award).and_wrap_original do |method, seed, actor|
-      raise failure if seed.legacy_type == 'DetailedReporterAchievement'
-      method.call(seed, actor)
-    end
-    described_class.perform_now('journal.created', facts)
-    expect(adapter.enqueued_jobs.size).to eq(1)
-    retry_job = adapter.enqueued_jobs.first
-    expect(retry_job[:job]).to eq(described_class)
-    expect(user.achievements).to be_empty
-    allow(PervokaAchievement::BuiltinRules).to receive(:award).and_call_original
-    ActiveJob::Base.execute(retry_job)
-    described_class.perform_now('journal.created', facts)
-    expect(user.achievements.where(type: 'FirstCommentAchievement').count).to eq(1)
-  ensure
-    described_class.queue_adapter = previous
-  end
-
   it 'ignores an event without a registered handler' do
     expect(User).not_to receive(:lock)
     described_class.perform_now('unexpected.event', facts)

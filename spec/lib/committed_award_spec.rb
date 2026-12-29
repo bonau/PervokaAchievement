@@ -69,6 +69,29 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     expect(@actor.achievements.where(type: 'FirstCommentAchievement')).to be_empty
   end
 
+  it 'retries transient evaluation failures instead of silently losing the event' do
+    packet = { 'actor_id' => @actor.id, 'notes_present' => true, 'notes_length' => 200 }
+    previous = PervokaAchievement::DomainEventJob.queue_adapter
+    adapter = ActiveJob::QueueAdapters::TestAdapter.new
+    PervokaAchievement::DomainEventJob.queue_adapter = adapter
+    failure = ActiveRecord::Deadlocked.new('synthetic transient error')
+    allow(PervokaAchievement::BuiltinRules).to receive(:award).and_wrap_original do |method, seed, actor|
+      raise failure if seed.legacy_type == 'DetailedReporterAchievement'
+      method.call(seed, actor)
+    end
+    PervokaAchievement::DomainEventJob.perform_now('journal.created', packet)
+    expect(adapter.enqueued_jobs.size).to eq(1)
+    retry_job = adapter.enqueued_jobs.first
+    expect(retry_job[:job]).to eq(PervokaAchievement::DomainEventJob)
+    expect(@actor.achievements).to be_empty
+    allow(PervokaAchievement::BuiltinRules).to receive(:award).and_call_original
+    ActiveJob::Base.execute(retry_job)
+    PervokaAchievement::DomainEventJob.perform_now('journal.created', packet)
+    expect(@actor.achievements.where(type: 'FirstCommentAchievement').count).to eq(1)
+  ensure
+    PervokaAchievement::DomainEventJob.queue_adapter = previous
+  end
+
   it 'serializes independent legitimate award and progress calls' do
     api = PervokaAchievement::Api
     api.register_achievement(:concurrent_award_fixture)
