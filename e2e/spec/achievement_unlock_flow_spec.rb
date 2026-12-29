@@ -586,6 +586,23 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page).to have_css('.achievement_profile_list', text: custom_title)
     take_screenshot('23_custom_rule_profile')
 
+    puts "\n  Phase 16: leaderboard for an ordinary project member"
+    visit '/achievements/leaderboard'
+    within('table.achievement_leaderboard tbody') do
+      # The admin's own profile was explicitly returned to private in Phase 5.
+      # A member can still see visible aggregate ranks, not that profile link.
+      within(find('tr', text: 'Redmine Admin')) do
+        expect(page).to have_no_link('Redmine Admin')
+        expect(page).to have_css('td.score')
+        expect(page).to have_css('td.count')
+      end
+      within(find('tr', text: 'E2E Editor')) do
+        expect(page).to have_link('E2E Editor', href: editor_profile)
+      end
+    end
+    expect(page.evaluate_script('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')).to eq(true)
+    take_screenshot('24_member_leaderboard_private_profile')
+
     puts "\n  All phases passed"
   end
 end
