@@ -236,6 +236,8 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page).to have_content('Leaderboard')
     expect(page).to have_css('table.achievement_leaderboard tbody tr')
 
+    admin_profile = find('table.achievement_leaderboard tbody tr a', text: 'Redmine Admin')[:href]
+    admin_id = admin_profile.split('/').last
     take_screenshot('06_leaderboard')
     puts "    Leaderboard shows ranked entries"
 
@@ -363,6 +365,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     click_link 'Developer', exact: true
     expect(page).to have_css('input[type=checkbox][value="view_achievements"]')
     find('input[type=checkbox][value="view_achievements"]').set(true)
+    find('select[name="role[users_visibility]"] option[value="members_of_visible_projects"]').select_option
     click_button 'Save', exact: true
     expect(page).to have_current_path('/roles')
     editor_login = 'e2e_editor'
@@ -589,8 +592,33 @@ RSpec.describe 'Achievement Unlock Flow' do
     puts "\n  Phase 16: leaderboard for an ordinary project member"
     visit '/achievements/leaderboard'
     within('table.achievement_leaderboard tbody') do
-      # The admin's own profile was explicitly returned to private in Phase 5.
-      # A member can still see visible aggregate ranks, not that profile link.
+      expect(page).to have_no_css('tr', text: 'Redmine Admin')
+      expect(page).to have_link('E2E Editor', href: editor_profile)
+    end
+    take_screenshot('24_member_leaderboard_outside_visibility')
+
+    # Change only a synthetic project membership via the actual Redmine UI.
+    # The admin becomes visible to the restricted Developer, without
+    # changing the admin's previously restored private achievement profile.
+    visit '/logout'
+    click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
+    login_as(ADMIN_USER, NEW_ADMIN_PASS)
+    visit "/projects/#{PROJECT_ID}/settings?tab=members"
+    click_link 'New member'
+    within('#ajax-modal') do
+      find("#principals input[name='membership[user_ids][]'][value='#{admin_id}']").set(true)
+      find('.roles-selection label', text: /\ADeveloper\z/).find('input').set(true)
+      find('#member-add-submit').click
+    end
+    expect(page).to have_css("table.members tr.member td.name a[href='/users/#{admin_id}']")
+    visit '/logout'
+    click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
+    login_as(editor_login, editor_password)
+    visit '/achievements/leaderboard'
+    within('table.achievement_leaderboard tbody') do
+      # A member can now see the visible aggregate rank, not the profile link.
       within(find('tr', text: 'Redmine Admin')) do
         expect(page).to have_no_link('Redmine Admin')
         expect(page).to have_css('td.score')
@@ -601,7 +629,7 @@ RSpec.describe 'Achievement Unlock Flow' do
       end
     end
     expect(page.evaluate_script('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')).to eq(true)
-    take_screenshot('24_member_leaderboard_private_profile')
+    take_screenshot('25_member_leaderboard_private_profile')
 
     puts "\n  All phases passed"
   end
