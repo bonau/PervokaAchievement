@@ -1,4 +1,8 @@
 "zh-CN":
+  label_achievement_notification_poll_interval: "实时通知查询间隔"
+  label_achievement_notification_page_load_only: "仅在加载页面时通知（停用轮询）"
+  text_achievement_notification_seconds: "%{count} 秒"
+  text_achievement_notification_poll_interval: "无新通知时逐步延长间隔，保留页面加载通知和电子邮件。"
   permission_view_achievements: 查看成就
   project_module_pervoka_achievement: 成就系统
   label_achievement_admin: 成就设置

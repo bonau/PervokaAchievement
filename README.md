@@ -87,7 +87,13 @@ may require explicit configuration if you previously used remote access.
 
 ## Creating a New Achievement
 
-Create a model in `app/models/`:
+**Preferred since v1.2:** create a bounded JSON rule in Administration → Custom
+achievements. See [custom rules](docs/CUSTOM_RULES.md) for examples and
+[the v2.0 migration guide](docs/V2_MIGRATION.md) for retiring legacy plugin
+integrations. No new subclass or model patch is needed.
+
+The following is the deprecated 1.x compatibility path only; do not use it for
+new achievements. Create a model in `app/models/`:
 
 ```ruby
 # app/models/first_love_achievement.rb
@@ -145,7 +151,7 @@ en:
 
 ## Plugin API
 
-Other Redmine plugins can integrate with the achievement system:
+Other Redmine plugins can integrate with the achievement system. Class-based registration, explicit synchronous award conditions and progress calls are legacy 1.x compatibility paths; see [migration guide](docs/V2_MIGRATION.md).
 
 ```ruby
 # Register an achievement
@@ -183,3 +189,13 @@ Existing logged-in roles retain their prior access on migration; administrators 
 Archived records retain their original identity and timestamps. A stored custom point override remains effective; unavailable definition points are shown as unknown and omitted from numeric totals. Restore the original trusted plugin definition to recover its metadata.
 
 Priority Expert uses a priority strictly above the active configured default. Local calendar fields follow Redmine's displayed timezone, including its server-local fallback for users without a timezone. Custom first-event facts refer to retained history and the first observable event; previously deleted or unrecorded history cannot be inferred. If observation fails, the flag is unknown and first-event-dependent custom rules do not match. The two built-in first-issue/assignment milestones still award once on a later qualifying event if missing. Built-in and external achievement events are emitted after the award transaction commits, just as custom awards are. Transient job failures are retried with a bounded retry policy. In-process notifications are best-effort, not a durable exactly-once delivery guarantee.
+
+### Same-page notifications (v1.4)
+
+Foreground pages receive committed awards using bounded same-origin checks every
+three seconds initially, backing off when no new awards are available. Administrators
+can configure the interval or use only page-load delivery. Page-load fallback uses the same database claim/ACK
+mechanism, including recovery of an unacknowledged claim after its 30-second lease.
+No additional broker is required; notification visibility follows the existing
+permission. See [administration guide](docs/ADMINISTRATION.md#notifications) for
+limits, recovery and safe upgrade steps.

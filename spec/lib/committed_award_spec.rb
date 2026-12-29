@@ -127,6 +127,22 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     expect(@actor.reload.status).to eq(User::STATUS_ACTIVE)
   end
 
+  it 'atomically claims and acknowledges a committed notification across real connections' do
+    awards = [FirstLoveAchievement, CreateFirstIssueAchievement, TimeTrackerAchievement].map do |klass|
+      klass.create!(user: @actor)
+    end
+    service = PervokaAchievement::NotificationClaims
+    batches = parallel { service.claim(User.find(@actor.id)) }
+    ids = batches.flat_map { |batch| batch[:notifications].map { |notification| notification[:id] } }
+    expect(ids).to match_array(awards.map(&:id))
+    tokens = batches.filter_map { |batch| batch[:token] }
+    expect(tokens).not_to be_empty
+    expect(Achievement.where(id: ids).pluck(:notified_at)).to all(be_nil)
+    results = parallel { tokens.sum { |token| service.acknowledge(User.find(@actor.id), token) } }
+    expect(results.sum).to eq(awards.size)
+    expect(Achievement.where(id: ids, notified_at: nil)).to be_empty
+  end
+
   it 'allows at most one successful first observation across independent connections' do
     results = parallel { FirstAchievementOccurrence.observe(@actor.id, 'issue.created') { true } }
     expect(results.count(true)).to eq(1)

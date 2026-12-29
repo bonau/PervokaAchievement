@@ -21,11 +21,40 @@ RSpec.describe PervokaAchievement::Hooks::ViewsUsersHook do
       expect(hook.view_layouts_base_body_bottom({})).to eq ''
     end
 
-    it 'returns empty string when user has no unnotified achievements' do
+    it 'returns an empty shell only to a permitted user, including when no awards exist' do
       user = User.find(2)
       allow(User).to receive(:current).and_return(user)
+      allow(user).to receive(:allowed_to?).with(:view_achievements, nil, global: true).and_return(true)
       Achievement.where(user_id: user.id, notified_at: nil).update_all(notified_at: Time.current)
-      expect(hook.view_layouts_base_body_bottom({})).to eq ''
+      controller = double('layout controller')
+      expect(controller).to receive(:render_to_string).with({ partial: 'hooks/achievement_toast',
+        locals: { batch: { token: nil, notifications: [] }, notification_user_id: user.id } }).and_return('empty shell')
+      expect(hook.view_layouts_base_body_bottom({ controller: controller })).to eq('empty shell')
+    end
+  end
+
+  describe 'layout fallback' do
+    fixtures :users
+    it 'leases an unnotified own award without marking it delivered' do
+      user = User.find(2)
+      allow(User).to receive(:current).and_return(user)
+      allow(user).to receive(:allowed_to?).with(:view_achievements, nil, global: true).and_return(true)
+      award = FirstLoveAchievement.create!(user: user)
+      controller = double('layout controller')
+      expect(controller).to receive(:render_to_string) do |args|
+        expect(args[:locals][:batch][:notifications].map { |item| item[:id] }).to eq([award.id])
+        expect(award.reload.notified_at).to be_nil
+        expect(award.notification_claim_token).to eq(args[:locals][:batch][:token])
+        'fallback'
+      end
+      expect(hook.view_layouts_base_body_bottom({ controller: controller })).to eq('fallback')
+    end
+
+    it 'omits the entire notification shell without the permission' do
+      user = User.find(2)
+      allow(User).to receive(:current).and_return(user)
+      allow(user).to receive(:allowed_to?).with(:view_achievements, nil, global: true).and_return(false)
+      expect(hook.view_layouts_base_body_bottom({})).to eq('')
     end
   end
 

@@ -10,16 +10,20 @@ module PervokaAchievement
       def view_layouts_base_body_bottom(context = {})
         return '' unless User.current.logged? && User.current.allowed_to?(:view_achievements, nil, global: true)
 
-        unnotified = Achievement.where(user_id: User.current.id, notified_at: nil).includes(:custom_achievement_rule)
-        return '' if unnotified.empty?
+        return '' unless context[:controller]
 
-        ids = unnotified.map(&:id)
-        titles = unnotified.map { |a| Achievement.text_for(a, :title) }
-        Achievement.where(id: ids).update_all(notified_at: Time.current)
+        # Initial HTML remains a fallback if the foreground request is
+        # unavailable. It claims a lease, but does not mark delivery.
+        batch = begin
+          PervokaAchievement::NotificationClaims.claim(User.current)
+        rescue StandardError => error
+          Rails.logger.error("PervokaAchievement notification claim failed (#{error.class})")
+          { token: nil, notifications: [] }
+        end
 
         context[:controller].send(:render_to_string, {
           partial: 'hooks/achievement_toast',
-          locals: { titles: titles }
+          locals: { batch: batch, notification_user_id: User.current.id }
         })
       end
     end

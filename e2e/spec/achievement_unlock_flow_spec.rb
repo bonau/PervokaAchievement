@@ -633,6 +633,211 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page.evaluate_script('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')).to eq(true)
     take_screenshot('25_member_leaderboard_private_profile')
 
+    puts "\n  Phase 17: live committed notification to an already-open member page"
+    live_title = 'Live: Ready!'
+    fallback_title = 'Recovered notification'
+    member_path = page.current_path
+    page.execute_script('window.pervokaSamePageProof = "member-page-stays-open"')
+    create_notice_rule = lambda do |title|
+      visit '/admin/custom_achievements/new'
+      fill_in 'custom_achievement_rule_title', with: title
+      fill_in 'custom_achievement_rule_description', with: 'Synthetic notification acceptance'
+      select 'time_entry.created', from: 'custom_achievement_rule_event_name'
+      fill_in 'custom_achievement_rule_target_count', with: '1'
+      check 'custom_achievement_rule_enabled'
+      expect(page).to have_button('Save', disabled: false)
+      click_button 'Save'
+      expect(page).to have_current_path(%r{\A/admin/custom_achievements/\d+/edit\z})
+      expect(page).to have_field('custom_achievement_rule_title', with: title)
+    end
+    award_member_time = lambda do |note|
+      visit "/projects/#{PROJECT_ID}/time_entries/new"
+      find("#time_entry_user_id option[value='#{editor_id}']").select_option
+      fill_in 'time_entry_hours', with: '0.25'
+      fill_in 'time_entry_comments', with: note
+      select 'Development', from: 'time_entry_activity_id'
+      within('form#new_time_entry') { click_button 'Create', exact: true }
+      expect(page).to have_current_path("/projects/#{PROJECT_ID}/time_entries")
+      expect(page).to have_content(note)
+    end
+    begin
+      Capybara.using_session(:notification_admin) do
+        login_as(ADMIN_USER, NEW_ADMIN_PASS)
+        expect(page).to have_link('Sign out', visible: :all)
+        create_notice_rule.call(live_title)
+        award_member_time.call('Synthetic live notification')
+        expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 0)
+      end
+      expect(page).to have_css('.achievement_toast.show .achievement_toast_text', text: live_title, wait: 40)
+      expect(page.current_path).to eq(member_path)
+      expect(page.evaluate_script('window.pervokaSamePageProof')).to eq('member-page-stays-open')
+      take_screenshot('26_live_notification_same_page')
+      Capybara.using_session(:notification_admin) do
+        sleep 3.2
+        expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 0)
+        take_screenshot('27_other_user_no_notification')
+      end
+      expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 10)
+      # A new tab from the same browser session must not redisplay after ACK.
+      second_tab = window_opened_by { page.execute_script('window.open(arguments[0], "_blank")', member_path) }
+      within_window(second_tab) do
+        expect(page).to have_css('table.achievement_leaderboard')
+        sleep 3.2
+        expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 0)
+        take_screenshot('28_same_user_new_tab_no_duplicate')
+      end
+      second_tab.close
+
+      puts "\n  Phase 18: a winning response is lost; later page-load fallback recovers it"
+      # Drop a genuine successful claim response after it reached the
+      # database, then block further foreground claims on this page.
+      page.execute_script(<<~JS)
+        (() => {
+          const realFetch = window.fetch.bind(window);
+          window.fetch = async (url, options) => {
+            const isClaim = new URL(url, window.location.href).pathname.endsWith('/achievements/notifications/claim');
+            if (isClaim && window.pervokaLostClaim) throw new Error('synthetic network outage');
+            const response = await realFetch(url, options);
+            if (isClaim && response.ok) {
+              const packet = await response.clone().json();
+              if (packet.notifications.some(n => n.message.includes('Recovered notification'))) {
+                window.pervokaLostClaim = true;
+                throw new Error('synthetic dropped claim response');
+              }
+            }
+            return response;
+          };
+        })();
+      JS
+      Capybara.using_session(:notification_admin) do
+        create_notice_rule.call(fallback_title)
+        award_member_time.call('Synthetic fallback notification')
+        expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
+      end
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 40
+      until page.evaluate_script('Boolean(window.pervokaLostClaim)')
+        raise 'Expected a successful claim response to be dropped' if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+        sleep 0.25
+      end
+      expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
+      # The 30-second lease must expire; no receipt was sent.
+      sleep 31
+      visit member_path
+      expect(page).to have_css('#achievement-toast-container[data-initial-token]:not([data-initial-token=""])')
+      expect(page).to have_css('.achievement_toast.show .achievement_toast_text', text: fallback_title)
+      take_screenshot('29_notification_reload_recovered')
+      expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 10)
+      visit member_path
+      sleep 3.2
+      expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
+
+      puts "\n  Phase 19: an old tab cannot disrupt a renewed browser session"
+      # Two windows in the SAME Chrome session share authentication cookies,
+      # but each retains the authenticity token in its own document.
+      page.execute_script('window.pervokaOldDocument = true')
+      old_token = page.evaluate_script(%q{document.querySelector('meta[name="csrf-token"]').content})
+      stale_post = lambda do |action|
+        page.evaluate_async_script(<<~JS, action, old_token)
+          const action = arguments[0], csrf = arguments[1];
+          const done = arguments[arguments.length - 1];
+          const cfg = document.getElementById('achievement-toast-container').dataset;
+          const body = {expected_user_id: cfg.userId};
+          if (action === 'ack') body.token = '00000000-0000-0000-0000-000000000000';
+          fetch(action === 'ack' ? cfg.ackUrl : cfg.claimUrl, {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-Token':csrf},
+            body: JSON.stringify(body)
+          }).then(response => done(response.status)).catch(() => done(0));
+        JS
+      end
+      relogin_tab = window_opened_by { page.execute_script('window.open(arguments[0], "_blank")', member_path) }
+      begin
+        within_window(relogin_tab) do
+          expect(page).to have_link('Sign out', visible: :all)
+          visit '/logout'
+          click_button 'Sign out'
+          expect(page).to have_link('Sign in', visible: :all)
+          login_as(editor_login, editor_password)
+          expect(page).to have_link('Sign out', visible: :all)
+          visit member_path
+          expect(page).to have_css("#achievement-toast-container[data-user-id='#{editor_id}']")
+        end
+        expect(page.evaluate_script('window.pervokaOldDocument')).to eq(true)
+        expect(stale_post.call('claim')).to eq(422)
+        expect(stale_post.call('ack')).to eq(422)
+        within_window(relogin_tab) do
+          # A fresh protected navigation establishes that server-side
+          # authentication survived; the existing HTML alone cannot prove it.
+          visit member_path
+          expect(page).to have_link('Sign out', visible: :all)
+          expect(page).to have_css("#achievement-toast-container[data-user-id='#{editor_id}']")
+          take_screenshot('32_reauthenticated_tab_still_signed_in')
+          visit '/logout'
+          click_button 'Sign out'
+          expect(page).to have_link('Sign in', visible: :all)
+          visit '/login'
+          expect(page).to have_field('username')
+        end
+        # Reject the old tab again while the sibling holds an already
+        # rendered login form. Submit that form without refreshing it.
+        expect(stale_post.call('claim')).to eq(422)
+        expect(stale_post.call('ack')).to eq(422)
+        within_window(relogin_tab) do
+          fill_in 'username', with: editor_login
+          fill_in 'password', with: editor_password
+          find('input[name="login"]').click
+          expect(page).to have_link('Sign out', visible: :all)
+          visit member_path
+          expect(page).to have_css("#achievement-toast-container[data-user-id='#{editor_id}']")
+          take_screenshot('33_login_form_remained_usable')
+        end
+      ensure
+        relogin_tab.close
+      end
+      visit member_path
+      expect(page).to have_link('Sign out', visible: :all)
+
+      puts "\n  Phase 20: administrator can disable live polling while preserving page-load delivery"
+      disabled_title = 'Page-load notification only'
+      Capybara.using_session(:notification_admin) do
+        visit '/settings/plugin/pervoka_achievement'
+        if page.has_field?('sudo_password', wait: 1)
+          fill_in 'sudo_password', with: NEW_ADMIN_PASS
+          click_button 'Submit'
+        end
+        expect(page).to have_select('settings_notification_poll_interval', selected: '3 seconds')
+        select 'Page load only (disable polling)', from: 'settings_notification_poll_interval'
+        click_button 'Apply'
+        expect(page).to have_select('settings_notification_poll_interval', selected: 'Page load only (disable polling)')
+        take_screenshot('30_notification_admin_settings')
+        create_notice_rule.call(disabled_title)
+        award_member_time.call('Synthetic page-load-only notification')
+      end
+      # This already-open page must not receive the new award, including
+      # a stale page issuing an explicit claim after the setting changed.
+      status = page.evaluate_async_script(<<~JS)
+        const done = arguments[arguments.length - 1];
+        const cfg = document.getElementById('achievement-toast-container').dataset;
+        fetch(cfg.claimUrl, {
+          method: 'POST', credentials: 'same-origin',
+          headers: {'Content-Type':'application/json', 'Accept':'application/json',
+            'X-CSRF-Token':document.querySelector('meta[name="csrf-token"]').content},
+          body: JSON.stringify({expected_user_id: cfg.userId})
+        }).then(response => done(response.status)).catch(() => done(0));
+      JS
+      expect(status).to eq(403)
+      expect(page).to have_no_css('.achievement_toast_text', text: disabled_title, wait: 0)
+      visit member_path
+      expect(page).to have_css('#achievement-toast-container[data-poll-interval="0"]')
+      expect(page).to have_css('.achievement_toast.show .achievement_toast_text', text: disabled_title)
+      take_screenshot('31_page_load_only_notification')
+      expect(page).to have_no_css('.achievement_toast_text', text: disabled_title, wait: 10)
+      visit member_path
+      expect(page).to have_no_css('.achievement_toast_text', text: disabled_title, wait: 0)
+    ensure
+      Capybara.using_session(:notification_admin) { page.driver.quit }
+    end
+
     puts "\n  All phases passed"
   end
 end
