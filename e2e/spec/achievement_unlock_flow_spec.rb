@@ -604,6 +604,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     click_button 'Sign out'
     expect(page).to have_link('Sign in', visible: :all)
     login_as(ADMIN_USER, NEW_ADMIN_PASS)
+    expect(page).to have_link('Sign out', visible: :all)
     visit "/projects/#{PROJECT_ID}/settings?tab=members"
     click_link 'New member'
     within('#ajax-modal') do
@@ -616,6 +617,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     click_button 'Sign out'
     expect(page).to have_link('Sign in', visible: :all)
     login_as(editor_login, editor_password)
+    expect(page).to have_link('Sign out', visible: :all)
     visit '/achievements/leaderboard'
     within('table.achievement_leaderboard tbody') do
       # A member can now see the visible aggregate rank, not the profile link.
