@@ -356,6 +356,15 @@ RSpec.describe 'Achievement Unlock Flow' do
     # Use a genuine ordinary project member, with Redmine's default Developer
     # role. Sign out of admin before performing the member's wiki edit.
     puts "\n  Phase 13: Time entry owner"
+    # In a fresh install default Redmine roles can be created after plugin
+    # migrations. Explicitly grant the ordinary member the intended role
+    # permission in the real administration UI, as a site administrator would.
+    visit '/roles'
+    click_link 'Developer', exact: true
+    expect(page).to have_css('input[type=checkbox][value="view_achievements"]')
+    find('input[type=checkbox][value="view_achievements"]').set(true)
+    click_button 'Save', exact: true
+    expect(page).to have_current_path('/roles')
     editor_login = 'e2e_editor'
     editor_password = 'SyntheticEditor123!'
     visit '/users/new'
