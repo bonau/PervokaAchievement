@@ -8,7 +8,7 @@ module PervokaAchievement
       end
 
       def view_layouts_base_body_bottom(context = {})
-        return '' unless User.current.logged?
+        return '' unless User.current.logged? && User.current.allowed_to?(:view_achievements, nil, global: true)
 
         unnotified = Achievement.where(user_id: User.current.id, notified_at: nil).includes(:custom_achievement_rule)
         return '' if unnotified.empty?

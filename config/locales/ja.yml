@@ -47,6 +47,11 @@ ja:
   custom_rule_editor_invalid: "条件が無効、または複雑すぎます。修正するかリセットしてください。"
   custom_rule_editor_attachment_note: "プロジェクトまたはコンテナに紐づく対象画像・書類の保存のみが対象です。"
   achievement:
+    points_unknown: "ポイント不明"
+    archived:
+      title: "アーカイブされた実績：%{type}"
+      description: "元の実績定義は利用できません。"
+      quote: ""
     unlocked: 実績「%{title}」を獲得しました！
     detail: 実績を獲得しました。今後さらに多くの機能と実績が追加される予定です。
     list_caption: 実績一覧
@@ -61,6 +66,7 @@ ja:
     achievement_count: 実績数
     progress: "進捗：%{current}/%{target}"
     tier:
+      unknown: "不明"
       bronze: ブロンズ
       silver: シルバー
       gold: ゴールド

@@ -56,12 +56,32 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
       described_class.perform_now('issue.saved', payload.merge('night_owl' => true, 'weekend_warrior' => true))
     end
     %w[CreateFirstIssueAchievement MultiTrackerAchievement ResolveFirstIssueAchievement EarlyBirdAchievement
-       LongHaulAchievement PriorityExpertAchievement NightOwlAchievement WeekendWarriorAchievement].each do |type|
+       LongHaulAchievement NightOwlAchievement WeekendWarriorAchievement].each do |type|
       expect(user.achievements.where(type: type).count).to eq(1)
       expect(other.achievements.where(type: type)).to be_empty
     end
     expect(user.awarded?(BugHunterAchievement)).to be(false)
     expect(user.awarded?(SpeedRunnerAchievement)).to be(false)
+    expect(user.awarded?(PriorityExpertAchievement)).to be(false)
+  end
+
+  it 'retries transient evaluation failures instead of silently losing the event' do
+    previous = described_class.queue_adapter
+    described_class.queue_adapter = :test
+    failure = ActiveRecord::Deadlocked.new('synthetic transient error')
+    allow(PervokaAchievement::BuiltinRules).to receive(:award).and_wrap_original do |method, seed, actor|
+      raise failure if seed.legacy_type == 'DetailedReporterAchievement'
+      method.call(seed, actor)
+    end
+    expect { described_class.perform_now('journal.created', facts) }
+      .to have_enqueued_job(described_class)
+    expect(user.achievements).to be_empty
+    allow(PervokaAchievement::BuiltinRules).to receive(:award).and_call_original
+    described_class.perform_now('journal.created', facts)
+    described_class.perform_now('journal.created', facts)
+    expect(user.achievements.where(type: 'FirstCommentAchievement').count).to eq(1)
+  ensure
+    described_class.queue_adapter = previous
   end
 
   it 'ignores an event without a registered handler' do

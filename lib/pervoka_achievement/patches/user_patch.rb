@@ -16,20 +16,18 @@ module PervokaAchievement
       end
 
       def award(achievement)
-        seed = BuiltinRules.for_type(achievement.name)
-        return achievement.create(user: self) unless seed
+        return achievement.create(user: self) if achievement == Achievement
 
-        User.transaction do
-          next unless User.lock.find_by(id: id)
-          next if awarded?(achievement)
+        Achievement.with_actor_lock(self) do
+          next if achievements.where(type: achievement.sti_name).lock.exists?
 
-          achievement.create(user: self)
+          achievement.create!(user: self)
         end
       end
 
       def achievement_score
         settings_cache = AchievementSetting.all.index_by(&:achievement_type)
-        Achievement.where(user_id: id).includes(:custom_achievement_rule).sum { |a| a.definition.effective_points(settings_cache) }
+        Achievement.known_score(Achievement.where(user_id: id).includes(:custom_achievement_rule), settings_cache)
       end
     end
   end

@@ -47,6 +47,11 @@
   custom_rule_editor_invalid: "規則無效或過於複雜，請重設或修正條件樹。"
   custom_rule_editor_attachment_note: "只包含已有專案或容器且符合圖片／文書資格的附件儲存事件。"
   achievement:
+    points_unknown: "點數未知"
+    archived:
+      title: "封存成就：%{type}"
+      description: "原成就定義已無法取得。"
+      quote: ""
     unlocked: 您已獲得「%{title}」成就
     detail: 獲得新的成就，未來系統將會有更多功能與成就，請繼續努力。
     list_caption: 成就一覽
@@ -61,6 +66,7 @@
     achievement_count: 成就數
     progress: "進度：%{current}/%{target}"
     tier:
+      unknown: "未知"
       bronze: 銅
       silver: 銀
       gold: 金

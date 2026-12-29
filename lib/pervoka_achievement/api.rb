@@ -75,10 +75,10 @@ module PervokaAchievement
       # @return [Achievement, nil] the created record, or nil if already awarded / disabled
       def award(key, user)
         klass = resolve(key)
-        return unless AchievementSetting.enabled?(klass)
-        return if user.awarded?(klass)
-
-        user.award(klass)
+        Achievement.with_actor_lock(user) do
+          next unless AchievementSetting.enabled?(klass)
+          user.award(klass)
+        end
       end
 
       # Increment progress toward a progress-based externally-registered achievement.
@@ -94,7 +94,7 @@ module PervokaAchievement
       # Subscribe to an achievement system event.
       #
       # Supported events:
-      #   :achievement_unlocked — fired after any achievement is awarded
+      #   :achievement_unlocked — fired after the award transaction commits
       #     payload: { user:, achievement:, achievement_class: }
       #
       # @param event_name [Symbol]
@@ -111,7 +111,7 @@ module PervokaAchievement
         event_subscribers[event_name.to_sym].each do |handler|
           handler.call(payload)
         rescue => e
-          Rails.logger.error "[PervokaAchievement] Event handler error for #{event_name}: #{e.message}"
+          Rails.logger.error "[PervokaAchievement] Event handler error for #{event_name} (#{e.class})"
         end
       end
 

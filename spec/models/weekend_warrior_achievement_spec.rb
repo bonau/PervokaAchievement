@@ -30,19 +30,19 @@ RSpec.describe WeekendWarriorAchievement, type: :model do
     end
 
     it 'awards when current day is Saturday' do
-      allow(Date).to receive(:current).and_return(Date.new(2026, 4, 4)) # Saturday
+      allow(Time).to receive(:current).and_return(Time.utc(2026, 4, 4, 12)) # Saturday
       described_class.check_conditions_for(issue)
       expect(user.awarded?(described_class)).to be true
     end
 
     it 'awards when current day is Sunday' do
-      allow(Date).to receive(:current).and_return(Date.new(2026, 4, 5)) # Sunday
+      allow(Time).to receive(:current).and_return(Time.utc(2026, 4, 5, 12)) # Sunday
       described_class.check_conditions_for(issue)
       expect(user.awarded?(described_class)).to be true
     end
 
     it 'does not award on weekdays' do
-      allow(Date).to receive(:current).and_return(Date.new(2026, 4, 6)) # Monday
+      allow(Time).to receive(:current).and_return(Time.utc(2026, 4, 6, 12)) # Monday
       described_class.check_conditions_for(issue)
       expect(user.awarded?(described_class)).to be false
     end

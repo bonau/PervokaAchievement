@@ -9,7 +9,7 @@ module PervokaAchievement
 
       payload = {
         'actor_id' => actor_id, 'subject_id' => record.id,
-        'occurred_at' => occurred_at.iso8601(6),
+        'occurred_at' => occurred_at.utc.iso8601(6),
         'schema_version' => RuleCatalog::SCHEMA_VERSION, 'event_id' => SecureRandom.uuid
       }.merge(facts)
       record.class.connection.add_transaction_record(CommittedEvent.new(name, payload))
@@ -59,6 +59,7 @@ module PervokaAchievement
       now = Time.current
       actor = User.current
       actor_id = actor.id if actor.is_a?(User)
+      local_now = local_time(actor, now)
       common = {
         'tracker_id' => issue.tracker_id, 'tracker_name' => issue.tracker&.name,
         'tracker_name_normalized' => issue.tracker&.name&.downcase,
@@ -69,7 +70,7 @@ module PervokaAchievement
         assignee = issue.assigned_to
         if assignee.is_a?(User)
           capture(issue, 'issue.assigned', assignee.id, common.merge(
-            'first_love' => Issue.where(assigned_to_id: [assignee.id] + assignee.group_ids).exists?
+            'first_love' => first_assignment?(issue, assignee)
           ), occurred_at: now)
         end
         if actor_id && issue.assigned_to_id == actor_id && issue.author_id == actor_id
@@ -81,7 +82,7 @@ module PervokaAchievement
         author_id = issue.author_id
         count = Issue.where(author_id: author_id).joins(:tracker).distinct.count('trackers.id')
         capture(issue, 'issue.created', author_id, common.merge(
-          'first_issue' => Issue.where(author_id: author_id).exists?,
+          'first_issue' => first_authored_issue?(issue, issue.author),
           'bug' => issue.tracker.present? && issue.tracker.name.casecmp('bug').zero?,
           'multi_tracker' => count >= 3, 'distinct_trackers_by_author' => count
         ), occurred_at: now)
@@ -90,22 +91,60 @@ module PervokaAchievement
       if issue.saved_change_to_status_id? && issue.closed?
         capture(issue, 'issue.closed', actor_id, common.merge(
           'hours_since_created' => issue.created_on && (now - issue.created_on) / 3600.0,
-          'days_until_due' => issue.due_date && (issue.due_date - now.to_date).to_i,
+          'days_until_due' => issue.due_date && (issue.due_date - local_now.to_date).to_i,
           'speed_runner' => issue.created_on.present? && (now - issue.created_on) < 24.hours,
-          'early_bird' => issue.due_date.present? && now.to_date <= issue.due_date,
+          'early_bird' => issue.due_date.present? && local_now.to_date <= issue.due_date,
           'long_haul' => issue.created_on.present? && (now - issue.created_on) >= 30.days,
-          'priority_expert' => issue.priority.present? && issue.priority.position <= 2
+          'priority_expert' => high_priority?(issue.priority)
         ), occurred_at: now)
       end
 
-      night = now.hour >= 22 || now.hour < 5
-      weekend = now.saturday? || now.sunday?
+      night = local_now.hour >= 22 || local_now.hour < 5
+      weekend = local_now.saturday? || local_now.sunday?
       capture(issue, 'issue.saved', actor_id, common.merge(
         'night_owl' => night, 'weekend_warrior' => weekend,
-        'local_hour' => now.hour, 'local_weekday' => now.wday
+        'local_hour' => local_now.hour, 'local_weekday' => local_now.wday
       ), occurred_at: now)
     rescue StandardError => error
       log_capture_failure('issue.saved', error)
+    end
+
+    # Use the actual event actor's configured timezone, not the worker's
+    # timezone or the server's calendar. Invalid/unset preferences fall back
+    # to the application timezone; preserve the instant separately in UTC.
+    def self.local_time(actor, instant = Time.current)
+      zone = actor.time_zone if actor.is_a?(User)
+      instant.in_time_zone(zone || Rails.application.config.time_zone || 'UTC')
+    end
+
+    def self.high_priority?(priority)
+      default = IssuePriority.active.default
+      !!(priority&.active? && default && priority.position > default.position)
+    end
+
+    # "First" means the first observable occurrence in retained history.
+    # Claiming the observation is part of the source transaction; a unique
+    # database key prevents concurrent events both becoming the first.
+    def self.first_authored_issue?(issue, author)
+      FirstAchievementOccurrence.observe(author.id, 'issue.created') do
+        !author.awarded?(CreateFirstIssueAchievement) &&
+          !Issue.where(author_id: author.id).where.not(id: issue.id).exists?
+      end
+    end
+
+    def self.first_assignment?(issue, assignee)
+      FirstAchievementOccurrence.observe(assignee.id, 'issue.assigned') do
+        ids = [assignee.id] + assignee.group_ids
+        prior_assignee = issue.saved_change_to_assigned_to_id&.first
+        history = JournalDetail.joins(:journal).where(journals: { journalized_type: 'Issue' },
+                                                     property: 'attr', prop_key: 'assigned_to_id')
+        # Redmine may have saved this transition's journal before our callback.
+        current_journal_id = issue.current_journal&.id
+        history = history.where.not(journal_id: current_journal_id) if current_journal_id
+        earlier = history.where(old_value: ids.map(&:to_s)).or(history.where(value: ids.map(&:to_s)))
+        !assignee.awarded?(FirstLoveAchievement) && !ids.include?(prior_assignee) &&
+          !Issue.where(assigned_to_id: ids).where.not(id: issue.id).exists? && !earlier.exists?
+      end
     end
 
     def self.project_transition(project, event, expected_status)

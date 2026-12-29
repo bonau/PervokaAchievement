@@ -16,7 +16,7 @@ class PriorityExpertAchievement < Achievement
     return unless user.is_a?(User)
 
     super(user, issue) do |_u, i|
-      i.closed? && i.priority.present? && i.priority.position <= 2
+      i.closed? && PervokaAchievement::DomainEvents.high_priority?(i.priority)
     end
   end
 end

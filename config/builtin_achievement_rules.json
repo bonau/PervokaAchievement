@@ -180,11 +180,6 @@
     "legacy_type": "PriorityExpertAchievement",
     "event": "issue.closed",
     "condition": {
-      "field": "priority_position",
-      "op": "lte",
-      "value": 2
-    },
-    "legacy_condition": {
       "field": "priority_expert",
       "op": "eq",
       "value": true

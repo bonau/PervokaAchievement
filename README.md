@@ -174,3 +174,12 @@ MIT
 ### Custom rules (v1.2)
 
 Administrators can create achievement conditions from committed events using the structured rule editor. See [Custom rules and migration](docs/CUSTOM_RULES.md) and the [v2.0 roadmap](docs/roadmap.md). Existing class-based integrations remain compatible in v1.x.
+
+### Achievement viewing and event semantics (v1.3.1)
+
+`view_achievements` is configurable in Administration → Roles and permissions.
+Existing logged-in roles retain their prior access on migration; administrators may revoke it. The leaderboard and public profiles respect Redmine user visibility and the profile's public setting (self and administrator access remain available when authorized). On fresh installations, grant this permission to the intended roles after default data is loaded.
+
+Archived records retain their original identity and timestamps. A stored custom point override remains effective; unavailable definition points are shown as unknown and omitted from numeric totals. Restore the original trusted plugin definition to recover its metadata.
+
+Priority Expert uses a priority strictly above the active configured default. The event-time actor's timezone determines local calendar fields. First-event facts refer to retained history and the first observable event; previously deleted or unrecorded history cannot be inferred. Built-in and external achievement events are emitted after the award transaction commits, just as custom awards are. Transient job failures are retried with a bounded retry policy. In-process notifications are best-effort, not a durable exactly-once delivery guarantee.
