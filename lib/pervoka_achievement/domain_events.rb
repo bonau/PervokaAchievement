@@ -109,12 +109,12 @@ module PervokaAchievement
       log_capture_failure('issue.saved', error)
     end
 
-    # Use the actual event actor's configured timezone, not the worker's
-    # timezone or the server's calendar. Invalid/unset preferences fall back
-    # to the application timezone; preserve the instant separately in UTC.
+    # Match Redmine's displayed calendar, including the server-local fallback
+    # when a user has no timezone configured. Pass a separate UTC Time so
+    # Redmine's localtime fallback cannot mutate the captured event instant.
     def self.local_time(actor, instant = Time.current)
-      zone = actor.time_zone if actor.is_a?(User)
-      instant.in_time_zone(zone || Rails.application.config.time_zone || 'UTC')
+      utc = instant.to_time.getutc
+      actor.is_a?(User) ? actor.convert_time_to_user_timezone(utc) : utc.getlocal
     end
 
     def self.high_priority?(priority)

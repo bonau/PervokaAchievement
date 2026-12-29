@@ -92,6 +92,24 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     PervokaAchievement::DomainEventJob.queue_adapter = previous
   end
 
+  it 'does not raise into the committed request when a real inline adapter cannot delay a retry' do
+    previous = PervokaAchievement::DomainEventJob.queue_adapter
+    PervokaAchievement::DomainEventJob.queue_adapter = ActiveJob::QueueAdapters::InlineAdapter.new
+    allow(PervokaAchievement::BuiltinRules).to receive(:award).and_raise(ActiveRecord::Deadlocked.new('synthetic transient error'))
+    packet = { 'actor_id' => @actor.id, 'notes_present' => true, 'notes_length' => 200 }
+    participant = PervokaAchievement::CommittedEvent.new('journal.created', packet)
+    expect do
+      User.transaction do
+        @actor.update!(firstname: 'Committed')
+        User.connection.add_transaction_record(participant)
+      end
+    end.not_to raise_error
+    expect(@actor.reload.firstname).to eq('Committed')
+    expect(@actor.achievements).to be_empty
+  ensure
+    PervokaAchievement::DomainEventJob.queue_adapter = previous
+  end
+
   it 'serializes independent legitimate award and progress calls' do
     api = PervokaAchievement::Api
     api.register_achievement(:concurrent_award_fixture)

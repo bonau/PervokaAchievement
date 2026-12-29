@@ -69,9 +69,7 @@
     "legacy_type": "FirstLoveAchievement",
     "event": "issue.assigned",
     "condition": {
-      "field": "first_love",
-      "op": "eq",
-      "value": true
+      "always": true
     }
   },
   {
@@ -87,9 +85,7 @@
     "legacy_type": "CreateFirstIssueAchievement",
     "event": "issue.created",
     "condition": {
-      "field": "first_issue",
-      "op": "eq",
-      "value": true
+      "always": true
     }
   },
   {

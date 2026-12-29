@@ -229,13 +229,13 @@ RSpec.describe AchievementsController, type: :controller do
       expect(user_ids).not_to include(user.id)
     end
 
-    it 'lists only the viewer and visible opted-in award holders' do
+    it 'lists visible award holders even when their detailed profiles are private' do
       other_user = User.find(3)
       FirstLoveAchievement.create!(user: user)
       FirstLoveAchievement.create!(user: other_user)
       get :leaderboard
       expect(assigns(:leaderboard).map { |entry| entry[:user] }).to include(user)
-      expect(assigns(:leaderboard).map { |entry| entry[:user] }).not_to include(other_user)
+      expect(assigns(:leaderboard).map { |entry| entry[:user] }).to include(other_user)
     end
 
     it 'does not list an opted-in user outside visible projects' do
@@ -362,13 +362,24 @@ RSpec.describe AchievementsController, type: :controller do
 
     let(:api_params) { { key: @token.value } }
 
-    it 'returns the viewer but not a private profile in the same JSON response' do
+    it 'includes visible private-profile users in JSON' do
       FirstLoveAchievement.create!(user: user)
       FirstLoveAchievement.create!(user: User.find(3))
       get :leaderboard, params: api_params, format: :json
       ids = JSON.parse(response.body).fetch('leaderboard').map { |entry| entry.fetch('user').fetch('id') }
-      expect(ids).to include(user.id)
-      expect(ids).not_to include(3)
+      expect(ids).to include(user.id, 3)
+    end
+
+    it 'excludes an opted-in user outside Redmine visibility in JSON' do
+      FirstLoveAchievement.create!(user: user)
+      Role.update_all(users_visibility: 'members_of_visible_projects')
+      hidden = User.create!(login: 'synthetic-json-outside', firstname: 'Outside', lastname: 'Fixture',
+        mail: 'json-outside@example.test', status: User::STATUS_ACTIVE)
+      FirstLoveAchievement.create!(user: hidden)
+      AchievementUserSetting.create!(user: hidden, public_profile: true)
+      get :leaderboard, params: api_params, format: :json
+      ids = JSON.parse(response.body).fetch('leaderboard').map { |entry| entry.fetch('user').fetch('id') }
+      expect(ids).not_to include(hidden.id)
     end
 
     it 'returns JSON leaderboard with ranks' do

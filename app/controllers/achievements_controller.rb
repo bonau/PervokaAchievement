@@ -35,10 +35,6 @@ class AchievementsController < ApplicationController
       .where(type: 'User', status: User::STATUS_ACTIVE)
       .includes(achievements: :custom_achievement_rule)
       .distinct
-    unless User.current.admin?
-      public_ids = AchievementUserSetting.where(public_profile: true).select(:user_id)
-      users_with_achievements = users_with_achievements.where(id: public_ids).or(users_with_achievements.where(id: User.current.id))
-    end
     settings_cache = AchievementSetting.all.index_by(&:achievement_type)
     @leaderboard = users_with_achievements.map do |user|
       score = Achievement.known_score(user.achievements, settings_cache)

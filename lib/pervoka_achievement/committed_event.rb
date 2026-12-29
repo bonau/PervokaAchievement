@@ -22,7 +22,9 @@ module PervokaAchievement
       request_actor = User.current
       job = DomainEventJob.perform_later(@name, @facts)
       Rails.logger.error("PervokaAchievement #{@name} enqueue unsuccessful") unless job
-    rescue StandardError => error
+    rescue StandardError, NotImplementedError => error
+      # Inline adapters cannot schedule a delayed retry. Contain that adapter
+      # error here too: it must not escape to an already-committed request.
       # Never disclose payload data or fail the already-committed operation.
       Rails.logger.error("PervokaAchievement #{@name} enqueue failed (#{error.class})")
     ensure

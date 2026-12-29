@@ -67,6 +67,45 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     expect(events.find { |name, _| name == 'issue.saved' }.last).to include('local_hour' => 0, 'weekend_warrior' => true)
   end
 
+  it 'matches Redmine server-local calendar when the personal timezone is unset' do
+    previous_tz = ENV['TZ']
+    previous_default = Setting.default_users_time_zone
+    ENV['TZ'] = 'Asia/Taipei'
+    Setting.default_users_time_zone = ''
+    user.pref.update!(time_zone: '')
+    User.current = User.find(user.id)
+    expect(User.current.time_zone).to be_nil
+    travel_to(Time.utc(2026, 12, 25, 2, 0)) do
+      issue.update!(subject: 'Local morning edit')
+    end
+    payload = events.find { |name, _| name == 'issue.saved' }.last
+    expect(payload).to include('local_hour' => 10, 'night_owl' => false, 'local_weekday' => 5)
+    expect(Time.iso8601(payload['occurred_at'])).to eq(Time.utc(2026, 12, 25, 2, 0))
+    events.clear
+    travel_to(Time.utc(2026, 12, 25, 16, 30)) do
+      issue.update!(subject: 'Local weekend edit')
+    end
+    expect(events.find { |name, _| name == 'issue.saved' }.last).to include('local_hour' => 0, 'weekend_warrior' => true)
+  ensure
+    ENV['TZ'] = previous_tz
+    Setting.default_users_time_zone = previous_default
+  end
+
+  it 'keeps other committed issue events when a first-observation INSERT fails' do
+    allow(FirstAchievementOccurrence).to receive(:create!) do
+      # An actual database error inside the observation savepoint, not just a
+      # Ruby exception. The fixture never touches production tables or data.
+      FirstAchievementOccurrence.connection.execute('SELECT nonexistent_first_fact_column FROM first_achievement_occurrences')
+    end
+    Issue.create!(project_id: 1, tracker_id: 1, subject: 'Synthetic observation failure',
+      author_id: user.id, assigned_to_id: user.id, status_id: 1, priority: IssuePriority.first)
+    expect(events).to include(['issue.assigned', hash_including('first_love' => nil)])
+    expect(events).to include(['issue.created', hash_including('first_issue' => nil, 'bug' => true)])
+    expect(events).to include(['issue.self_assigned', hash_including('actor_id' => user.id)])
+    expect(events).to include(['issue.saved', hash_including('actor_id' => user.id)])
+    expect(FirstAchievementOccurrence.where(user_id: user.id)).to be_empty
+  end
+
   it 'captures the save actor and time even for ordinary updates' do
     travel_to(Time.zone.local(2026, 12, 21, 21, 59)) do
       issue.update!(subject: 'Ordinary edit before night')
@@ -128,6 +167,12 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     2.times { PervokaAchievement::DomainEventJob.perform_now(name, payload) }
     expect(user.achievements.where(type: 'SpeedRunnerAchievement').count).to eq(1)
     expect(other.awarded?(SpeedRunnerAchievement)).to be(false)
+  end
+
+  it 'does not reject committed saves when an inline adapter cannot schedule retries' do
+    allow(PervokaAchievement::DomainEventJob).to receive(:perform_later).and_raise(NotImplementedError, 'delayed enqueue unavailable')
+    expect(issue.update!(subject: 'Still saved after inline adapter error')).to be(true)
+    expect(issue.reload.subject).to eq('Still saved after inline adapter error')
   end
 
   it 'does not reject committed saves when enqueue raises' do

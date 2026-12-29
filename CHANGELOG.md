@@ -7,8 +7,8 @@ All notable changes to PervokaAchievement are documented in this file.
 - Improve compatibility with retained historical award records and configurable achievement viewing permissions.
 - Align event publication with committed transactions, serialize award/progress operations, and retry transient job failures.
 - Use event-time user calendar and configured priority ordering; track first observable issue events.
-- Existing earned records are retained. Administrators may revoke `view_achievements` in role settings; leaderboard visibility follows user/profile visibility. Unknown historical point values are excluded from numeric totals unless a stored override exists.
-- Event schema 4 retains older packet compatibility for unaffected facts. Older priority and custom first-event flags are not treated as authoritative. First-event observations use retained issue/journal history and a per-user observation key; deleted or unrecorded past events cannot be reconstructed.
+- Existing earned records are retained. Administrators may revoke `view_achievements` in role settings; leaderboard visibility follows Redmine user visibility; detailed profiles retain opt-in. Unknown historical point values are excluded from numeric totals unless a stored override exists.
+- Event schema 4 retains older packet compatibility for unaffected facts. Older priority and custom first-event flags are not treated as authoritative. First-event observations use retained issue/journal history and a per-user observation key; deleted or unrecorded past events cannot be reconstructed. First-event flags are strict for custom rules; the two built-in milestones can still award on a later qualifying event. Unavailable first-event observations do not match custom conditions that reference them.
 
 ## [1.3.0]
 

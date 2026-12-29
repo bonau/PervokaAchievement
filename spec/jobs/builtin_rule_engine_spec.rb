@@ -32,7 +32,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
     ['time_entry.created', {}, %w[TimeTrackerAchievement]],
     ['wiki.updated', {}, %w[WikiEditorAchievement]],
     ['issue.assigned', { 'first_love' => true }, %w[FirstLoveAchievement]],
-    ['issue.assigned', { 'first_love' => false }, []],
+    ['issue.assigned', { 'first_love' => false }, %w[FirstLoveAchievement]],
     ['issue.self_assigned', {}, %w[SelfAssignedAchievement]],
     ['issue.created', { 'first_issue' => true, 'bug' => true, 'multi_tracker' => true,
                         'tracker_name_normalized' => 'bug', 'distinct_trackers_by_author' => 3 },
@@ -152,6 +152,38 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
     expect(actor.achievement_score).to eq(42 + custom.points)
   ensure
     PervokaAchievement::Api.reset!
+  end
+
+  it 'backfills missing milestone awards on a later qualifying event without relaxing custom first-event rules' do
+    [
+      ['issue.created', 'first_issue', CreateFirstIssueAchievement],
+      ['issue.assigned', 'first_love', FirstLoveAchievement]
+    ].each do |event, flag, klass|
+      setting = AchievementSetting.create!(achievement_type: klass.name, enabled: false)
+      first_rule = CustomAchievementRule.create!(title: "First #{event}", description: 'Strict first',
+        event_name: event, condition_json: { field: flag, op: 'eq', value: true }.to_json, enabled: true)
+      later_rule = CustomAchievementRule.create!(title: "Later #{event}", description: 'Known later',
+        event_name: event, condition_json: { field: flag, op: 'eq', value: false }.to_json, enabled: true)
+      run_event(event, { flag => true })
+      expect(actor.awarded?(klass)).to be(false)
+      expect(first_rule.achievements.count).to eq(1)
+      expect(later_rule.achievements.count).to eq(0)
+      setting.update!(enabled: true)
+      run_event(event, { flag => nil })
+      expect(actor.awarded?(klass)).to be(true)
+      expect(later_rule.achievements.count).to eq(0)
+      2.times { run_event(event, { flag => false }) }
+      expect(actor.achievements.where(type: klass.name).count).to eq(1)
+      expect(first_rule.achievements.count).to eq(1)
+      expect(later_rule.achievements.count).to eq(1)
+    end
+  end
+
+  it 'awards missing milestones to existing users even when the strict flags are false' do
+    run_event('issue.created', { 'first_issue' => false })
+    run_event('issue.assigned', { 'first_love' => false })
+    expect(actor.awarded?(CreateFirstIssueAchievement)).to be(true)
+    expect(actor.awarded?(FirstLoveAchievement)).to be(true)
   end
 
   it 'honors legacy settings and serializes the explicit 1.x award entry point with queued awards' do
