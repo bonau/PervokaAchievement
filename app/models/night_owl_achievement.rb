@@ -15,6 +15,6 @@ class NightOwlAchievement < Achievement
     user = User.current
     return unless user.is_a?(User)
 
-    super(user, issue) { |_u, _i| hour = Time.current.hour; hour >= 22 || hour < 5 }
+    super(user, issue) { |_u, _i| hour = PervokaAchievement::DomainEvents.local_time(user).hour; hour >= 22 || hour < 5 }
   end
 end

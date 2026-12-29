@@ -47,6 +47,11 @@ en:
   custom_rule_editor_invalid: "Invalid or too complex. Reset or correct the condition tree."
   custom_rule_editor_attachment_note: "This event includes only eligible image or paperwork saves after an attachment has a project/container."
   achievement:
+    points_unknown: "Unknown points"
+    archived:
+      title: "Archived achievement: %{type}"
+      description: "The original achievement definition is unavailable."
+      quote: ""
     unlocked: Achievement "%{title}" Unlocked!
     detail: An achievement is unlocked. More functions will be available in the future.
     list_caption: Achievements
@@ -61,6 +66,7 @@ en:
     achievement_count: Achievements
     progress: "Progress: %{current}/%{target}"
     tier:
+      unknown: "Unknown"
       bronze: Bronze
       silver: Silver
       gold: Gold

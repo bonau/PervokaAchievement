@@ -25,14 +25,85 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
   end
 
   it 'captures creation and assignment for the distinct recipient, and no content' do
+    # Retained fixture history must not be reported as first.
+    Issue.where(author_id: user.id).exists? || Issue.find(1).update_columns(author_id: user.id)
+    Issue.where(assigned_to_id: user.id).exists? || Issue.find(1).update_columns(assigned_to_id: user.id)
     new_issue = Issue.create!(project_id: 1, tracker_id: 1, subject: 'Synthetic secret',
                               author_id: user.id, assigned_to_id: user.id,
                               status_id: 1, priority: IssuePriority.first)
     expect(events).to include(['issue.created', hash_including('actor_id' => user.id,
-      'subject_id' => new_issue.id, 'first_issue' => true, 'bug' => true, 'tracker_name_normalized' => 'bug')])
-    expect(events).to include(['issue.assigned', hash_including('actor_id' => user.id, 'first_love' => true)])
+      'subject_id' => new_issue.id, 'first_issue' => false, 'bug' => true, 'tracker_name_normalized' => 'bug')])
+    expect(events).to include(['issue.assigned', hash_including('actor_id' => user.id, 'first_love' => false)])
     expect(events).to include(['issue.self_assigned', hash_including('actor_id' => user.id)])
     expect(events.inspect).not_to include('Synthetic secret')
+  end
+
+  it 'marks the first observable authored and assigned issue, not later issues' do
+    fresh = User.create!(login: 'first-event-fixture', firstname: 'First', lastname: 'Fixture',
+      mail: 'first-event-fixture@example.test', status: User::STATUS_ACTIVE)
+    # Core Redmine permits an active issue author to be assigned to that issue.
+    User.current = fresh
+    2.times do |i|
+      Issue.create!(project_id: 1, tracker_id: 1, subject: "Synthetic #{i}",
+        author_id: fresh.id, assigned_to_id: fresh.id, status_id: 1, priority: IssuePriority.first)
+    end
+    expect(events.select { |name, _| name == 'issue.created' }.map { |_, facts| facts['first_issue'] }).to eq([true, false])
+    expect(events.select { |name, _| name == 'issue.assigned' }.map { |_, facts| facts['first_love'] }).to eq([true, false])
+  end
+
+  it 'captures local calendar facts without changing the event instant' do
+    user.pref.update!(time_zone: 'Taipei')
+    User.current = User.find(user.id)
+    travel_to(Time.utc(2026, 12, 25, 15, 30)) do
+      issue.update!(subject: 'Local late-night edit')
+    end
+    payload = events.find { |name, _| name == 'issue.saved' }.last
+    expect(payload).to include('local_hour' => 23, 'night_owl' => true, 'local_weekday' => 5)
+    expect(Time.iso8601(payload['occurred_at'])).to eq(Time.utc(2026, 12, 25, 15, 30))
+    events.clear
+    travel_to(Time.utc(2026, 12, 25, 16, 30)) do
+      issue.update!(subject: 'Local weekend edit')
+    end
+    expect(events.find { |name, _| name == 'issue.saved' }.last).to include('local_hour' => 0, 'weekend_warrior' => true)
+  end
+
+  it 'matches Redmine server-local calendar when the personal timezone is unset' do
+    previous_tz = ENV['TZ']
+    previous_default = Setting.default_users_time_zone
+    ENV['TZ'] = 'Asia/Taipei'
+    Setting.default_users_time_zone = ''
+    user.pref.update!(time_zone: '')
+    User.current = User.find(user.id)
+    expect(User.current.time_zone).to be_nil
+    travel_to(Time.utc(2026, 12, 25, 2, 0)) do
+      issue.update!(subject: 'Local morning edit')
+    end
+    payload = events.find { |name, _| name == 'issue.saved' }.last
+    expect(payload).to include('local_hour' => 10, 'night_owl' => false, 'local_weekday' => 5)
+    expect(Time.iso8601(payload['occurred_at'])).to eq(Time.utc(2026, 12, 25, 2, 0))
+    events.clear
+    travel_to(Time.utc(2026, 12, 25, 16, 30)) do
+      issue.update!(subject: 'Local weekend edit')
+    end
+    expect(events.find { |name, _| name == 'issue.saved' }.last).to include('local_hour' => 0, 'weekend_warrior' => true)
+  ensure
+    ENV['TZ'] = previous_tz
+    Setting.default_users_time_zone = previous_default
+  end
+
+  it 'keeps other committed issue events when a first-observation INSERT fails' do
+    allow(FirstAchievementOccurrence).to receive(:create!) do
+      # An actual database error inside the observation savepoint, not just a
+      # Ruby exception. The fixture never touches production tables or data.
+      FirstAchievementOccurrence.connection.execute('SELECT nonexistent_first_fact_column FROM first_achievement_occurrences')
+    end
+    Issue.create!(project_id: 1, tracker_id: 1, subject: 'Synthetic observation failure',
+      author_id: user.id, assigned_to_id: user.id, status_id: 1, priority: IssuePriority.first)
+    expect(events).to include(['issue.assigned', hash_including('first_love' => nil)])
+    expect(events).to include(['issue.created', hash_including('first_issue' => nil, 'bug' => true)])
+    expect(events).to include(['issue.self_assigned', hash_including('actor_id' => user.id)])
+    expect(events).to include(['issue.saved', hash_including('actor_id' => user.id)])
+    expect(FirstAchievementOccurrence.where(user_id: user.id)).to be_empty
   end
 
   it 'captures the save actor and time even for ordinary updates' do
@@ -96,6 +167,12 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     2.times { PervokaAchievement::DomainEventJob.perform_now(name, payload) }
     expect(user.achievements.where(type: 'SpeedRunnerAchievement').count).to eq(1)
     expect(other.awarded?(SpeedRunnerAchievement)).to be(false)
+  end
+
+  it 'does not reject committed saves when an inline adapter cannot schedule retries' do
+    allow(PervokaAchievement::DomainEventJob).to receive(:perform_later).and_raise(NotImplementedError, 'delayed enqueue unavailable')
+    expect(issue.update!(subject: 'Still saved after inline adapter error')).to be(true)
+    expect(issue.reload.subject).to eq('Still saved after inline adapter error')
   end
 
   it 'does not reject committed saves when enqueue raises' do

@@ -10,13 +10,13 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
     allow(Mailer).to receive(:achievement_unlocked).and_return(double(deliver_later: nil))
   end
 
-  def packet(facts = {}, version: 3)
+  def packet(facts = {}, version: 4)
     envelope = { 'actor_id' => actor.id, 'subject_id' => 1, 'occurred_at' => Time.current.iso8601(6) }
     envelope.merge!('schema_version' => version, 'event_id' => SecureRandom.uuid) if version
     envelope.merge(facts)
   end
 
-  def run_event(event, facts, version: 3)
+  def run_event(event, facts, version: 4)
     PervokaAchievement::DomainEventJob.perform_now(event, packet(facts, version: version))
   end
 
@@ -32,7 +32,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
     ['time_entry.created', {}, %w[TimeTrackerAchievement]],
     ['wiki.updated', {}, %w[WikiEditorAchievement]],
     ['issue.assigned', { 'first_love' => true }, %w[FirstLoveAchievement]],
-    ['issue.assigned', { 'first_love' => false }, []],
+    ['issue.assigned', { 'first_love' => false }, %w[FirstLoveAchievement]],
     ['issue.self_assigned', {}, %w[SelfAssignedAchievement]],
     ['issue.created', { 'first_issue' => true, 'bug' => true, 'multi_tracker' => true,
                         'tracker_name_normalized' => 'bug', 'distinct_trackers_by_author' => 3 },
@@ -41,10 +41,10 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
                         'tracker_name_normalized' => 'feature', 'distinct_trackers_by_author' => 2 },
      %w[CreateFirstIssueAchievement]],
     ['issue.closed', { 'speed_runner' => true, 'early_bird' => true, 'long_haul' => false, 'priority_expert' => true,
-                       'hours_since_created' => 23.999, 'days_until_due' => 0, 'priority_position' => 2 },
+                       'hours_since_created' => 23.999, 'days_until_due' => 0, 'priority_position' => 4 },
      %w[ResolveFirstIssueAchievement SpeedRunnerAchievement EarlyBirdAchievement PriorityExpertAchievement]],
     ['issue.closed', { 'speed_runner' => false, 'early_bird' => false, 'long_haul' => false, 'priority_expert' => false,
-                       'hours_since_created' => 24, 'days_until_due' => -1, 'priority_position' => 3 },
+                       'hours_since_created' => 24, 'days_until_due' => -1, 'priority_position' => 2 },
      %w[ResolveFirstIssueAchievement]],
     ['issue.closed', { 'speed_runner' => false, 'early_bird' => false, 'long_haul' => false, 'priority_expert' => false,
                        'hours_since_created' => 719.999, 'days_until_due' => nil, 'priority_position' => nil },
@@ -75,8 +75,8 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
   end
 
   CASES.each_with_index do |(event, facts, expected), index|
-    [nil, 2, 3].each do |version|
-      it "matches baseline case #{index + 1} (#{event}, packet #{version || '1.1'})" do
+    [nil, 2, 3, 4].each do |version|
+      it "matches case #{index + 1} (#{event}, packet #{version || '1.1'})" do
         # v1.1 jobs do not have raw fields introduced in v1.2/1.3.
         captured = if version.nil?
                      facts.except('tracker_name_normalized', 'distinct_trackers_by_author', 'hours_since_created',
@@ -87,7 +87,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
         User.current = other
         event_packet = packet(captured, version: version)
         2.times { PervokaAchievement::DomainEventJob.perform_now(event, event_packet) }
-        expect(actor.achievements.pluck(:type)).to match_array(expected)
+        expect(actor.achievements.pluck(:type)).to match_array(version == 4 ? expected : expected - ['PriorityExpertAchievement'])
         expect(other.achievements).to be_empty
       ensure
         User.current = nil
@@ -96,8 +96,8 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
   end
 
   it 'evaluates current raw fields, not the backward-compatible boolean flags' do
-    run_event('issue.closed', { 'hours_since_created' => 24, 'days_until_due' => -1, 'priority_position' => 3,
-                               'speed_runner' => true, 'early_bird' => true, 'priority_expert' => true, 'long_haul' => true })
+    run_event('issue.closed', { 'hours_since_created' => 24, 'days_until_due' => -1, 'priority_position' => 2,
+                               'speed_runner' => true, 'early_bird' => true, 'priority_expert' => false, 'long_haul' => true })
     expect(actor.achievements.pluck(:type)).to eq(['ResolveFirstIssueAchievement'])
   end
 
@@ -123,7 +123,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
     legacy = packet({ 'speed_runner' => false, 'early_bird' => false, 'long_haul' => false, 'priority_expert' => false }, version: nil)
     PervokaAchievement::DomainEventJob.perform_now('issue.closed', legacy)
     expect(custom.custom_achievement_receipts.count).to eq(0)
-    modern = packet({ 'hours_since_created' => 24, 'days_until_due' => -1, 'priority_position' => 3 })
+    modern = packet({ 'hours_since_created' => 24, 'days_until_due' => -1, 'priority_position' => 2 })
     2.times { PervokaAchievement::DomainEventJob.perform_now('issue.closed', modern) }
     expect(custom.custom_achievement_receipts.count).to eq(1)
     expect(actor.achievements.pluck(:id)).to eq([old_award.id])
@@ -152,6 +152,38 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
     expect(actor.achievement_score).to eq(42 + custom.points)
   ensure
     PervokaAchievement::Api.reset!
+  end
+
+  it 'backfills missing milestone awards on a later qualifying event without relaxing custom first-event rules' do
+    [
+      ['issue.created', 'first_issue', CreateFirstIssueAchievement],
+      ['issue.assigned', 'first_love', FirstLoveAchievement]
+    ].each do |event, flag, klass|
+      setting = AchievementSetting.create!(achievement_type: klass.name, enabled: false)
+      first_rule = CustomAchievementRule.create!(title: "First #{event}", description: 'Strict first',
+        event_name: event, condition_json: { field: flag, op: 'eq', value: true }.to_json, enabled: true)
+      later_rule = CustomAchievementRule.create!(title: "Later #{event}", description: 'Known later',
+        event_name: event, condition_json: { field: flag, op: 'eq', value: false }.to_json, enabled: true)
+      run_event(event, { flag => true })
+      expect(actor.awarded?(klass)).to be(false)
+      expect(first_rule.achievements.count).to eq(1)
+      expect(later_rule.achievements.count).to eq(0)
+      setting.update!(enabled: true)
+      run_event(event, { flag => nil })
+      expect(actor.awarded?(klass)).to be(true)
+      expect(later_rule.achievements.count).to eq(0)
+      2.times { run_event(event, { flag => false }) }
+      expect(actor.achievements.where(type: klass.name).count).to eq(1)
+      expect(first_rule.achievements.count).to eq(1)
+      expect(later_rule.achievements.count).to eq(1)
+    end
+  end
+
+  it 'awards missing milestones to existing users even when the strict flags are false' do
+    run_event('issue.created', { 'first_issue' => false })
+    run_event('issue.assigned', { 'first_love' => false })
+    expect(actor.awarded?(CreateFirstIssueAchievement)).to be(true)
+    expect(actor.awarded?(FirstLoveAchievement)).to be(true)
   end
 
   it 'honors legacy settings and serializes the explicit 1.x award entry point with queued awards' do

@@ -1,6 +1,6 @@
 <% target_user = @user || User.current %>
 <% if User.current.allowed_to?(:view_achievements, nil, global: true) %>
-  <% can_view = (target_user == User.current) || User.current.admin? || AchievementUserSetting.public_profile?(target_user) %>
+  <% can_view = (target_user == User.current) || User.current.admin? || (target_user.visible?(User.current) && AchievementUserSetting.public_profile?(target_user)) %>
   <% if can_view %>
     <% achievements = target_user.achievements.includes(:custom_achievement_rule).order(created_at: :desc) %>
     <% if achievements.any? %>

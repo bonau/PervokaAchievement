@@ -8,7 +8,7 @@ PervokaAchievement adds one permission that can be assigned to roles:
 
 - **View achievements** (`view_achievements`) — allows users to see the achievement list, their profile, the leaderboard, and the profile hook on user pages.
 
-Go to **Administration > Roles and permissions** and check **View achievements** for each role that should have access.
+Go to **Administration > Roles and permissions** and check **View achievements** for each role that should have access. The v1.3.1 migration preserves access for existing logged-in roles; admins can revoke it. For fresh installations, assign permission after loading default role data.
 
 ## Admin Panel
 
@@ -66,11 +66,11 @@ Tags provide a secondary classification:
 
 ## Leaderboard
 
-The leaderboard at `/achievements/leaderboard` ranks all active users by total achievement score. It is visible to anyone with the `view_achievements` permission.
+The leaderboard at `/achievements/leaderboard` ranks active award holders visible to the viewer under Redmine's user visibility rules. It requires the `view_achievements` permission. A user's detailed-profile opt-in controls links to and access to their detailed achievements, not the rank, aggregate score, or count for a visible leaderboard entry. Unknown archived achievement points do not contribute to totals unless an explicit stored points override exists.
 
 ## User Profiles
 
-Users can opt in to a public achievement profile at `/achievements/:user_id`. The toggle is on their own achievements page. Admins can view any user's profile regardless of the visibility setting.
+Users can opt in to a public achievement profile at `/achievements/:user_id`. The toggle is on their own achievements page. Admins and users viewing themselves do not need public-profile opt-in. Other viewers must also be able to see the user under Redmine's user visibility rules, and the target must opt in.
 
 ## Notifications
 

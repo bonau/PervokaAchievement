@@ -56,12 +56,13 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
       described_class.perform_now('issue.saved', payload.merge('night_owl' => true, 'weekend_warrior' => true))
     end
     %w[CreateFirstIssueAchievement MultiTrackerAchievement ResolveFirstIssueAchievement EarlyBirdAchievement
-       LongHaulAchievement PriorityExpertAchievement NightOwlAchievement WeekendWarriorAchievement].each do |type|
+       LongHaulAchievement NightOwlAchievement WeekendWarriorAchievement].each do |type|
       expect(user.achievements.where(type: type).count).to eq(1)
       expect(other.achievements.where(type: type)).to be_empty
     end
     expect(user.awarded?(BugHunterAchievement)).to be(false)
     expect(user.awarded?(SpeedRunnerAchievement)).to be(false)
+    expect(user.awarded?(PriorityExpertAchievement)).to be(false)
   end
 
   it 'ignores an event without a registered handler' do

@@ -62,6 +62,11 @@ Returns the current user's achievement list (unlocked and locked).
 }
 ```
 
+For an archived historical achievement whose original definition is unavailable,
+`points` may be `null` (unknown) unless a stored custom points override exists.
+Unknown points are excluded from numeric totals; the historical award ID and
+type are retained.
+
 ### GET /achievements/:user_id.json
 
 Returns a specific user's achievements. Respects profile visibility settings
@@ -69,7 +74,10 @@ Returns a specific user's achievements. Respects profile visibility settings
 
 ### GET /achievements/leaderboard.json
 
-Returns the achievement leaderboard, ranked by total score.
+Returns the achievement leaderboard, ranked by total score. Only active award
+holders visible under Redmine's user visibility rules are included. The detailed
+profile opt-in does not filter these aggregate rows; it still controls other
+users' access to the detailed profile.
 
 **Response:**
 
@@ -145,8 +153,7 @@ end
 |-------|-----------|-------------|
 | `:achievement_unlocked` | Any achievement is awarded | `user`, `achievement`, `achievement_class` |
 
-Event handlers that raise exceptions are caught and logged; they do not
-prevent the achievement from being saved.
+Events are emitted after the award transaction commits. Subscriber failures are caught and logged; they do not roll back the already committed award. Delivery is best-effort, not a durable exactly-once event stream.
 
 ---
 
@@ -166,7 +173,8 @@ The REST API must be enabled in Redmine: **Administration > Settings > API > Ena
 
 The `GET /achievements/:user_id.json` endpoint respects user privacy settings:
 
-- Returns `403 Forbidden` if the target user has not enabled their public profile
+- Returns `404 Not Found` if the target user is not visible under Redmine user visibility
+- Returns `403 Forbidden` if the visible target user has not enabled their public profile
 - Admins bypass this restriction and can view any user's achievements
 - Users can always view their own achievements
 

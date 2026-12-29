@@ -16,7 +16,7 @@ class EarlyBirdAchievement < Achievement
     return unless user.is_a?(User)
 
     super(user, issue) do |_u, i|
-      i.closed? && i.due_date.present? && Date.current <= i.due_date
+      i.closed? && i.due_date.present? && PervokaAchievement::DomainEvents.local_time(user).to_date <= i.due_date
     end
   end
 end

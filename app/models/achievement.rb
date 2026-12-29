@@ -5,9 +5,8 @@ class Achievement < ActiveRecord::Base
 
   belongs_to :user
   belongs_to :custom_achievement_rule, optional: true
-  after_create_commit :deliver_mail
-  after_create :fire_unlocked_event, unless: :custom_achievement_rule_id?
-  after_create_commit :fire_unlocked_event, if: :custom_achievement_rule_id?
+  after_create_commit :publish_committed_award
+  validate :known_type_on_create, on: :create
   validates :user, presence: true
 
   class << self
@@ -15,6 +14,61 @@ class Achievement < ActiveRecord::Base
   end
 
   self.registered_achievements = []
+
+  # Only classes registered by trusted plugin code are valid STI identities.
+  # Unknown historical types remain readable without loading a constant from a
+  # persisted string. Metadata that no longer exists is explicitly unknown.
+  ArchivedDefinition = Struct.new(:name) do
+    def category; :general; end
+    def tier; :unknown; end
+    def tags; []; end
+    def target_count; nil; end
+    def icon_name; 'custom_rule'; end
+    def parameter_name; name.underscore; end
+    def effective_points(settings_cache = nil)
+      setting = settings_cache ? settings_cache[name] : AchievementSetting.find_by(achievement_type: name)
+      setting&.custom_points
+    end
+    def locale_prefix(field = nil)
+      'achievement.archived' + (field ? ".#{field}" : '')
+    end
+  end
+
+  def self.registered_class_for(type_name)
+    return Achievement if type_name == Achievement.sti_name
+    # Built-in identities are an immutable code-owned manifest; resolving a
+    # name from this manifest also works before development-mode eager loading.
+    if (seed = PervokaAchievement::BuiltinRules.for_type(type_name))
+      return seed.legacy_type.constantize
+    end
+    registered_achievements.reverse_each.find { |klass| klass.name.present? && klass.sti_name == type_name }
+  end
+
+  def self.find_sti_class(type_name)
+    klass = Achievement.registered_class_for(type_name)
+    return klass if klass && (klass == self || klass < self)
+    return self if self == Achievement && klass.nil?
+
+    raise ActiveRecord::SubclassNotFound, 'Unregistered achievement type'
+  end
+  private_class_method :find_sti_class
+
+  def known_type_on_create
+    errors.add(:type, :invalid) if self[:type].present? && !Achievement.registered_class_for(self[:type])
+  end
+  private :known_type_on_create
+
+  def self.with_actor_lock(user)
+    return unless user&.persisted?
+    User.transaction do
+      next unless User.lock.find_by(id: user.id)
+      yield
+    end
+  end
+
+  def self.known_score(records, settings_cache = nil)
+    records.sum { |record| record.definition.effective_points(settings_cache) || 0 }
+  end
 
   def self.category
     :general
@@ -56,7 +110,7 @@ class Achievement < ActiveRecord::Base
   # A custom award uses the base record with a stable foreign key, not a
   # dynamically generated STI subclass. Old classes remain usable in 1.x.
   def definition
-    custom_achievement_rule || self.class
+    custom_achievement_rule || (self.class == Achievement && self[:type].present? ? ArchivedDefinition.new(self[:type]) : self.class)
   end
 
   def self.definition_for(value)
@@ -77,7 +131,16 @@ class Achievement < ActiveRecord::Base
              when :description then setting&.custom_description
              when :quote then setting&.custom_quote
              end
+    if definition.is_a?(ArchivedDefinition)
+      return custom.presence || I18n.t(definition.locale_prefix(field), type: definition.name,
+        default: field.to_sym == :title ? definition.name : '')
+    end
     custom.presence || I18n.t(definition.locale_prefix(field))
+  end
+
+  def publish_committed_award
+    deliver_mail
+    fire_unlocked_event
   end
 
   def deliver_mail
@@ -90,6 +153,8 @@ class Achievement < ActiveRecord::Base
     payload = { user: user, achievement: self, achievement_class: self.class }
     payload[:achievement_definition] = definition if custom_achievement_rule_id?
     PervokaAchievement::Api.fire_event(:achievement_unlocked, payload)
+  rescue StandardError => error
+    Rails.logger.error("PervokaAchievement committed award event failed (#{error.class})")
   end
 
   def self.icon_name
@@ -129,13 +194,16 @@ class Achievement < ActiveRecord::Base
   # Awards automatically when target_count is reached.
   def self.increment_progress_for(user, increment: 1)
     return unless target_count
-    return unless AchievementSetting.enabled?(self)
-    return if user.awarded?(self)
+    Achievement.with_actor_lock(user) do
+      next unless AchievementSetting.enabled?(self)
+      next if user.achievements.where(type: sti_name).lock.exists?
 
-    progress = AchievementProgress.for(user, self)
-    progress.current_count = (progress.current_count || 0) + increment
-    progress.save!
-    user.award(self) if progress.complete?
+      progress = AchievementProgress.where(user_id: user.id, achievement_type: name).lock.first ||
+        AchievementProgress.new(user: user, achievement_type: name)
+      progress.current_count = (progress.current_count || 0) + increment
+      progress.save!
+      user.award(self) if progress.complete?
+    end
   end
 
   def self.inherited(base)

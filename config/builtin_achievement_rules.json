@@ -69,9 +69,7 @@
     "legacy_type": "FirstLoveAchievement",
     "event": "issue.assigned",
     "condition": {
-      "field": "first_love",
-      "op": "eq",
-      "value": true
+      "always": true
     }
   },
   {
@@ -87,9 +85,7 @@
     "legacy_type": "CreateFirstIssueAchievement",
     "event": "issue.created",
     "condition": {
-      "field": "first_issue",
-      "op": "eq",
-      "value": true
+      "always": true
     }
   },
   {
@@ -180,11 +176,6 @@
     "legacy_type": "PriorityExpertAchievement",
     "event": "issue.closed",
     "condition": {
-      "field": "priority_position",
-      "op": "lte",
-      "value": 2
-    },
-    "legacy_condition": {
       "field": "priority_expert",
       "op": "eq",
       "value": true

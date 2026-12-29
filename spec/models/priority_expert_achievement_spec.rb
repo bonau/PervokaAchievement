@@ -21,10 +21,11 @@ RSpec.describe PriorityExpertAchievement, type: :model do
       # publication and job evaluation have separate regression coverage.
       allow(PervokaAchievement::DomainEventJob).to receive(:perform_later)
       user.achievements.where(type: described_class.name).destroy_all
+      IssuePriority.active.order(:position).second.update!(is_default: true)
     end
 
-    it 'awards when closing a high-priority issue (position <= 2)' do
-      high_priority = IssuePriority.order(:position).first
+    it 'awards when closing a higher than the configured default' do
+      high_priority = IssuePriority.active.order(:position).last
       issue = Issue.create!(
         project_id: 1, tracker_id: 1, subject: 'Urgent fix',
         author_id: user.id, status_id: 1, priority: high_priority
@@ -37,7 +38,7 @@ RSpec.describe PriorityExpertAchievement, type: :model do
     end
 
     it 'does not award for low-priority issues' do
-      low_priority = IssuePriority.order(:position).last
+      low_priority = IssuePriority.active.order(:position).first
       issue = Issue.create!(
         project_id: 1, tracker_id: 1, subject: 'Low priority',
         author_id: user.id, status_id: 1, priority: low_priority
@@ -46,11 +47,8 @@ RSpec.describe PriorityExpertAchievement, type: :model do
       issue.status = closed_status
       issue.save!
 
-      # Only awards if priority position <= 2
-      if low_priority.position > 2
-        described_class.check_conditions_for(issue)
-        expect(user.awarded?(described_class)).to be false
-      end
+      described_class.check_conditions_for(issue)
+      expect(user.awarded?(described_class)).to be false
     end
   end
 end

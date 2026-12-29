@@ -236,6 +236,8 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page).to have_content('Leaderboard')
     expect(page).to have_css('table.achievement_leaderboard tbody tr')
 
+    admin_profile = find('table.achievement_leaderboard tbody tr a', text: 'Redmine Admin')[:href]
+    admin_id = admin_profile.split('/').last
     take_screenshot('06_leaderboard')
     puts "    Leaderboard shows ranked entries"
 
@@ -356,6 +358,16 @@ RSpec.describe 'Achievement Unlock Flow' do
     # Use a genuine ordinary project member, with Redmine's default Developer
     # role. Sign out of admin before performing the member's wiki edit.
     puts "\n  Phase 13: Time entry owner"
+    # In a fresh install default Redmine roles can be created after plugin
+    # migrations. Explicitly grant the ordinary member the intended role
+    # permission in the real administration UI, as a site administrator would.
+    visit '/roles'
+    click_link 'Developer', exact: true
+    expect(page).to have_css('input[type=checkbox][value="view_achievements"]')
+    find('input[type=checkbox][value="view_achievements"]').set(true)
+    find('select[name="role[users_visibility]"] option[value="members_of_visible_projects"]').select_option
+    click_button 'Save', exact: true
+    expect(page).to have_current_path('/roles')
     editor_login = 'e2e_editor'
     editor_password = 'SyntheticEditor123!'
     visit '/users/new'
@@ -576,6 +588,50 @@ RSpec.describe 'Achievement Unlock Flow' do
     visit "/users/#{editor_id}"
     expect(page).to have_css('.achievement_profile_list', text: custom_title)
     take_screenshot('23_custom_rule_profile')
+
+    puts "\n  Phase 16: leaderboard for an ordinary project member"
+    visit '/achievements/leaderboard'
+    within('table.achievement_leaderboard tbody') do
+      expect(page).to have_no_css('tr', text: 'Redmine Admin')
+      expect(page).to have_link('E2E Editor', href: editor_profile)
+    end
+    take_screenshot('24_member_leaderboard_outside_visibility')
+
+    # Change only a synthetic project membership via the actual Redmine UI.
+    # The admin becomes visible to the restricted Developer, without
+    # changing the admin's previously restored private achievement profile.
+    visit '/logout'
+    click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
+    login_as(ADMIN_USER, NEW_ADMIN_PASS)
+    expect(page).to have_link('Sign out', visible: :all)
+    visit "/projects/#{PROJECT_ID}/settings?tab=members"
+    click_link 'New member'
+    within('#ajax-modal') do
+      find("#principals input[name='membership[user_ids][]'][value='#{admin_id}']").set(true)
+      find('.roles-selection label', text: /\ADeveloper\z/).find('input').set(true)
+      find('#member-add-submit').click
+    end
+    expect(page).to have_css("table.members tr.member td.name a[href='/users/#{admin_id}']")
+    visit '/logout'
+    click_button 'Sign out'
+    expect(page).to have_link('Sign in', visible: :all)
+    login_as(editor_login, editor_password)
+    expect(page).to have_link('Sign out', visible: :all)
+    visit '/achievements/leaderboard'
+    within('table.achievement_leaderboard tbody') do
+      # A member can now see the visible aggregate rank, not the profile link.
+      within(find('tr', text: 'Redmine Admin')) do
+        expect(page).to have_no_link('Redmine Admin')
+        expect(page).to have_css('td.score')
+        expect(page).to have_css('td.count')
+      end
+      within(find('tr', text: 'E2E Editor')) do
+        expect(page).to have_link('E2E Editor', href: editor_profile)
+      end
+    end
+    expect(page.evaluate_script('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')).to eq(true)
+    take_screenshot('25_member_leaderboard_private_profile')
 
     puts "\n  All phases passed"
   end

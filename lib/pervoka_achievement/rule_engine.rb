@@ -13,6 +13,10 @@ module PervokaAchievement
       occurred_at = current_packet_time(facts) unless legacy_packet
       return unless legacy_packet || occurred_at
 
+      # Corrected facts are not inferred from earlier snapshots. Preserve the
+      # other legacy event contracts and all previously stored awards.
+      corrected = facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
+      facts = facts.except('priority_expert') unless corrected
       BuiltinRules.for_event(event).each { |seed| evaluate_seed(seed, actor, facts) }
       return if legacy_packet || !actor.active? || !actor.logged?
 
@@ -23,7 +27,8 @@ module PervokaAchievement
         return
       end
 
-      ids.each { |id| evaluate_one(id, event, actor, facts, occurred_at) }
+      custom_facts = corrected ? facts : facts.except('first_issue', 'first_love')
+      ids.each { |id| evaluate_one(id, event, actor, custom_facts, occurred_at) }
     rescue ArgumentError, TypeError
       # Invalid packet data is not a match.
       nil
@@ -44,11 +49,13 @@ module PervokaAchievement
       Achievement.transaction(requires_new: true) do
         # Old v1.1/v1.2 snapshots lack some raw facts. Their compatibility
         # condition is another closed AST, not a secondary award path.
-        legacy = facts['schema_version'] != RuleCatalog::SCHEMA_VERSION
+        legacy = ![3, RuleCatalog::SCHEMA_VERSION].include?(facts['schema_version'])
         next unless seed.expression(legacy: legacy).matches?(facts)
 
         BuiltinRules.award(seed, actor)
       end
+    rescue ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout
+      raise
     rescue StandardError => error
       Rails.logger.error("PervokaAchievement builtin seed #{seed.key} failed (#{error.class})")
     end
@@ -74,6 +81,8 @@ module PervokaAchievement
         end
         Achievement.create!(user: actor, custom_achievement_rule: rule)
       end
+    rescue ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout
+      raise
     rescue StandardError => error
       Rails.logger.error("PervokaAchievement custom rule #{id} failed (#{error.class})")
     end

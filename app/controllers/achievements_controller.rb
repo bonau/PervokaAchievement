@@ -17,7 +17,7 @@ class AchievementsController < ApplicationController
   end
 
   def show
-    @target_user = User.find(params[:id])
+    @target_user = User.visible(User.current).find(params[:id])
     unless can_view_profile?(@target_user)
       deny_access
       return
@@ -31,13 +31,13 @@ class AchievementsController < ApplicationController
   end
 
   def leaderboard
-    users_with_achievements = User.joins(:achievements)
+    users_with_achievements = User.visible(User.current).joins(:achievements)
       .where(type: 'User', status: User::STATUS_ACTIVE)
       .includes(achievements: :custom_achievement_rule)
       .distinct
     settings_cache = AchievementSetting.all.index_by(&:achievement_type)
     @leaderboard = users_with_achievements.map do |user|
-      score = user.achievements.sum { |a| a.definition.effective_points(settings_cache) }
+      score = Achievement.known_score(user.achievements, settings_cache)
       { user: user, score: score, count: user.achievements.size }
     end.sort_by { |entry| -entry[:score] }
 
@@ -64,7 +64,7 @@ class AchievementsController < ApplicationController
   def can_view_profile?(user)
     return true if user == User.current
     return true if User.current.admin?
-    AchievementUserSetting.public_profile?(user)
+    user.visible?(User.current) && AchievementUserSetting.public_profile?(user)
   end
 
   def load_achievements_for(user)

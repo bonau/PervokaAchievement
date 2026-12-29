@@ -25,6 +25,6 @@ class AchievementProgress < ActiveRecord::Base
   private
 
   def achievement_class
-    achievement_type.safe_constantize
+    Achievement.registered_class_for(achievement_type)
   end
 end

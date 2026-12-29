@@ -1,11 +1,12 @@
 require File.expand_path('../../spec_helper', __FILE__)
 
 RSpec.describe AchievementsController, type: :controller do
-  fixtures :users, :projects
+  fixtures :users, :projects, :roles, :members, :member_roles, :enabled_modules
 
   let(:user) { User.find(2) }
 
   before do
+    Role.where.not(builtin: Role::BUILTIN_ANONYMOUS).each { |role| role.add_permission!(:view_achievements) }
     request.session[:user_id] = user.id
     User.current = user
   end
@@ -135,10 +136,8 @@ RSpec.describe AchievementsController, type: :controller do
         expect(filter_names).to include(:check_view_permission)
       end
 
-      it 'denies access when permission is missing' do
-        allow_any_instance_of(User).to receive(:allowed_to?)
-          .with(:view_achievements, nil, global: true)
-          .and_return(false)
+      it 'denies access when the administrator revokes the permission' do
+        Role.all.each { |role| role.remove_permission!(:view_achievements) }
         get :index
         expect(response).to have_http_status(:forbidden)
       end
@@ -230,6 +229,25 @@ RSpec.describe AchievementsController, type: :controller do
       expect(user_ids).not_to include(user.id)
     end
 
+    it 'lists visible award holders even when their detailed profiles are private' do
+      other_user = User.find(3)
+      FirstLoveAchievement.create!(user: user)
+      FirstLoveAchievement.create!(user: other_user)
+      get :leaderboard
+      expect(assigns(:leaderboard).map { |entry| entry[:user] }).to include(user)
+      expect(assigns(:leaderboard).map { |entry| entry[:user] }).to include(other_user)
+    end
+
+    it 'does not list an opted-in user outside visible projects' do
+      Role.update_all(users_visibility: 'members_of_visible_projects')
+      hidden = User.create!(login: 'synthetic-outside-project', firstname: 'Outside', lastname: 'Fixture',
+        mail: 'outside-fixture@example.test', status: User::STATUS_ACTIVE)
+      FirstLoveAchievement.create!(user: hidden)
+      AchievementUserSetting.create!(user: hidden, public_profile: true)
+      get :leaderboard
+      expect(assigns(:leaderboard).map { |entry| entry[:user] }).not_to include(hidden)
+    end
+
     it 'sorts multiple users by score descending' do
       other_user = User.find(3)
       Achievement.where(user_id: [user.id, other_user.id]).delete_all
@@ -238,6 +256,7 @@ RSpec.describe AchievementsController, type: :controller do
       FirstLoveAchievement.create(user: user)
       CreateFirstIssueAchievement.create(user: user)
       FirstLoveAchievement.create(user: other_user)
+      AchievementUserSetting.create!(user: other_user, public_profile: true)
 
       get :leaderboard
       leaderboard = assigns(:leaderboard)
@@ -342,6 +361,26 @@ RSpec.describe AchievementsController, type: :controller do
     end
 
     let(:api_params) { { key: @token.value } }
+
+    it 'includes visible private-profile users in JSON' do
+      FirstLoveAchievement.create!(user: user)
+      FirstLoveAchievement.create!(user: User.find(3))
+      get :leaderboard, params: api_params, format: :json
+      ids = JSON.parse(response.body).fetch('leaderboard').map { |entry| entry.fetch('user').fetch('id') }
+      expect(ids).to include(user.id, 3)
+    end
+
+    it 'excludes an opted-in user outside Redmine visibility in JSON' do
+      FirstLoveAchievement.create!(user: user)
+      Role.update_all(users_visibility: 'members_of_visible_projects')
+      hidden = User.create!(login: 'synthetic-json-outside', firstname: 'Outside', lastname: 'Fixture',
+        mail: 'json-outside@example.test', status: User::STATUS_ACTIVE)
+      FirstLoveAchievement.create!(user: hidden)
+      AchievementUserSetting.create!(user: hidden, public_profile: true)
+      get :leaderboard, params: api_params, format: :json
+      ids = JSON.parse(response.body).fetch('leaderboard').map { |entry| entry.fetch('user').fetch('id') }
+      expect(ids).not_to include(hidden.id)
+    end
 
     it 'returns JSON leaderboard with ranks' do
       FirstLoveAchievement.create(user: user)
