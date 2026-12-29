@@ -23,6 +23,14 @@ class AchievementNotificationsController < ApplicationController
 
   private
 
+  # A rejected background POST must not change the foreground browser's
+  # authentication state. Keep the inherited authenticity-token verification,
+  # but do not run the host's session-mutating failure handler here.
+  def handle_unverified_request
+    response.headers['Cache-Control'] = 'private, no-store'
+    head :unprocessable_entity
+  end
+
   # Replace only the inherited expiration callback for this controller.
   # Background delivery requires an existing browser session and must not
   # create/renew one. The normal Redmine user setup and other guards remain.

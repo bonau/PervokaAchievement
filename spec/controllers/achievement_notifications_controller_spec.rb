@@ -77,11 +77,74 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     described_class.allow_forgery_protection = true
     award = FirstLoveAchievement.create!(user: user)
     post :claim, params: { expected_user_id: user.id }
-    # Redmine catches the invalid authenticity token and renders 422.
+    # A rejected background POST renders 422 without changing the session.
     expect(response).to have_http_status(422)
     expect(award.reload.notification_claim_token).to be_nil
   ensure
     described_class.allow_forgery_protection = previous
+  end
+
+  describe 'rejected browser authenticity tokens' do
+    around do |example|
+      previous = described_class.allow_forgery_protection
+      described_class.allow_forgery_protection = true
+      example.run
+    ensure
+      described_class.allow_forgery_protection = previous
+    end
+
+    let(:autologin_name) { controller.send(:autologin_cookie_name) }
+    let(:autologin_value) { user.generate_autologin_token }
+
+    before do
+      cookies[autologin_name] = autologin_value
+      # A well-formed masked token from an unrelated (old) CSRF secret.
+      request.headers['X-CSRF-Token'] = Base64.urlsafe_encode64(SecureRandom.random_bytes(64), padding: false)
+    end
+
+    def expect_session_unchanged
+      user_id, session_token = [request.session[:user_id], request.session[:tk]]
+      yield
+      expect(response).to have_http_status(422)
+      expect(response.headers['Cache-Control']).to include('no-store')
+      expect([request.session[:user_id], request.session[:tk]]).to eq([user_id, session_token])
+      expect(cookies[autologin_name]).to eq(autologin_value)
+      expect(response.cookies.key?(autologin_name)).to eq(false)
+    end
+
+    it 'rejects a stale claim without mutating session, cookies or awards' do
+      award = FirstLoveAchievement.create!(user: user)
+      expect_session_unchanged do
+        post :claim, params: { expected_user_id: user.id }
+      end
+      expect(award.reload.notification_claim_token).to be_nil
+      expect(award.notified_at).to be_nil
+    end
+
+    it 'rejects a stale acknowledgement without mutating session, cookies or the lease' do
+      award = FirstLoveAchievement.create!(user: user)
+      claim = PervokaAchievement::NotificationClaims.claim(user)
+      claimed_at = award.reload.notification_claimed_at
+      expect_session_unchanged do
+        post :acknowledge, params: { expected_user_id: user.id, token: claim[:token] }
+      end
+      expect(award.reload.notification_claim_token).to eq(claim[:token])
+      expect(award.notification_claimed_at).to eq(claimed_at)
+      expect(award.notified_at).to be_nil
+    end
+
+    it 'preserves the anonymous session used by an open login form' do
+      request.session.delete(:user_id)
+      request.session.delete(:tk)
+      form_secret = Base64.urlsafe_encode64(SecureRandom.random_bytes(32), padding: false)
+      request.session[:_csrf_token] = form_secret
+      post :claim, params: { expected_user_id: user.id }
+      expect(response).to have_http_status(422)
+      expect(request.session[:_csrf_token]).to eq(form_secret)
+      expect(request.session[:user_id]).to be_nil
+      expect(cookies[autologin_name]).to eq(autologin_value)
+      expect(response.cookies.key?(autologin_name)).to eq(false)
+    end
   end
 
   it 'rejects explicit Redmine API requests even with a valid API key' do

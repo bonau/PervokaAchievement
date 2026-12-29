@@ -731,7 +731,73 @@ RSpec.describe 'Achievement Unlock Flow' do
       sleep 3.2
       expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
 
-      puts "\n  Phase 19: administrator can disable live polling while preserving page-load delivery"
+      puts "\n  Phase 19: an old tab cannot disrupt a renewed browser session"
+      # Two windows in the SAME Chrome session share authentication cookies,
+      # but each retains the authenticity token in its own document.
+      page.execute_script('window.pervokaOldDocument = true')
+      old_token = page.evaluate_script(%q{document.querySelector('meta[name="csrf-token"]').content})
+      stale_post = lambda do |action|
+        page.evaluate_async_script(<<~JS, action, old_token)
+          const action = arguments[0], csrf = arguments[1];
+          const done = arguments[arguments.length - 1];
+          const cfg = document.getElementById('achievement-toast-container').dataset;
+          const body = {expected_user_id: cfg.userId};
+          if (action === 'ack') body.token = '00000000-0000-0000-0000-000000000000';
+          fetch(action === 'ack' ? cfg.ackUrl : cfg.claimUrl, {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-Token':csrf},
+            body: JSON.stringify(body)
+          }).then(response => done(response.status)).catch(() => done(0));
+        JS
+      end
+      relogin_tab = window_opened_by { page.execute_script('window.open(arguments[0], "_blank")', member_path) }
+      begin
+        within_window(relogin_tab) do
+          expect(page).to have_link('Sign out', visible: :all)
+          visit '/logout'
+          click_button 'Sign out'
+          expect(page).to have_link('Sign in', visible: :all)
+          login_as(editor_login, editor_password)
+          expect(page).to have_link('Sign out', visible: :all)
+          visit member_path
+          expect(page).to have_css("#achievement-toast-container[data-user-id='#{editor_id}']")
+        end
+        expect(page.evaluate_script('window.pervokaOldDocument')).to eq(true)
+        expect(stale_post.call('claim')).to eq(422)
+        expect(stale_post.call('ack')).to eq(422)
+        within_window(relogin_tab) do
+          # A fresh protected navigation establishes that server-side
+          # authentication survived; the existing HTML alone cannot prove it.
+          visit member_path
+          expect(page).to have_link('Sign out', visible: :all)
+          expect(page).to have_css("#achievement-toast-container[data-user-id='#{editor_id}']")
+          take_screenshot('32_reauthenticated_tab_still_signed_in')
+          visit '/logout'
+          click_button 'Sign out'
+          expect(page).to have_link('Sign in', visible: :all)
+          visit '/login'
+          expect(page).to have_field('username')
+        end
+        # Reject the old tab again while the sibling holds an already
+        # rendered login form. Submit that form without refreshing it.
+        expect(stale_post.call('claim')).to eq(422)
+        expect(stale_post.call('ack')).to eq(422)
+        within_window(relogin_tab) do
+          fill_in 'username', with: editor_login
+          fill_in 'password', with: editor_password
+          find('input[name="login"]').click
+          expect(page).to have_link('Sign out', visible: :all)
+          visit member_path
+          expect(page).to have_css("#achievement-toast-container[data-user-id='#{editor_id}']")
+          take_screenshot('33_login_form_remained_usable')
+        end
+      ensure
+        relogin_tab.close
+      end
+      visit member_path
+      expect(page).to have_link('Sign out', visible: :all)
+
+      puts "\n  Phase 20: administrator can disable live polling while preserving page-load delivery"
       disabled_title = 'Page-load notification only'
       Capybara.using_session(:notification_admin) do
         visit '/settings/plugin/pervoka_achievement'
