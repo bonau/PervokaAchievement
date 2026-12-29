@@ -238,6 +238,16 @@ RSpec.describe AchievementsController, type: :controller do
       expect(assigns(:leaderboard).map { |entry| entry[:user] }).not_to include(other_user)
     end
 
+    it 'does not list an opted-in user outside visible projects' do
+      Role.update_all(users_visibility: 'members_of_visible_projects')
+      hidden = User.create!(login: 'synthetic-outside-project', firstname: 'Outside', lastname: 'Fixture',
+        mail: 'outside-fixture@example.test', status: User::STATUS_ACTIVE)
+      FirstLoveAchievement.create!(user: hidden)
+      AchievementUserSetting.create!(user: hidden, public_profile: true)
+      get :leaderboard
+      expect(assigns(:leaderboard).map { |entry| entry[:user] }).not_to include(hidden)
+    end
+
     it 'sorts multiple users by score descending' do
       other_user = User.find(3)
       Achievement.where(user_id: [user.id, other_user.id]).delete_all

@@ -89,7 +89,7 @@ jobs:
           test:
             adapter: ${{ matrix.database }}
             database: redmine_test
-            host: localhost
+            host: 127.0.0.1
             username: redmine
             password: redmine
             encoding: utf8${{ matrix.database == 'mysql2' && 'mb4' || '' }}
