@@ -633,6 +633,107 @@ RSpec.describe 'Achievement Unlock Flow' do
     expect(page.evaluate_script('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')).to eq(true)
     take_screenshot('25_member_leaderboard_private_profile')
 
+    puts "\n  Phase 17: live committed notification to an already-open member page"
+    live_title = 'Live: Ready!'
+    fallback_title = 'Recovered notification'
+    member_path = page.current_path
+    page.execute_script('window.pervokaSamePageProof = "member-page-stays-open"')
+    create_notice_rule = lambda do |title|
+      visit '/admin/custom_achievements/new'
+      fill_in 'custom_achievement_rule_title', with: title
+      fill_in 'custom_achievement_rule_description', with: 'Synthetic notification acceptance'
+      select 'time_entry.created', from: 'custom_achievement_rule_event_name'
+      fill_in 'custom_achievement_rule_target_count', with: '1'
+      check 'custom_achievement_rule_enabled'
+      expect(page).to have_button('Save', disabled: false)
+      click_button 'Save'
+      expect(page).to have_current_path(%r{\A/admin/custom_achievements/\d+/edit\z})
+      expect(page).to have_field('custom_achievement_rule_title', with: title)
+    end
+    award_member_time = lambda do |note|
+      visit "/projects/#{PROJECT_ID}/time_entries/new"
+      find("#time_entry_user_id option[value='#{editor_id}']").select_option
+      fill_in 'time_entry_hours', with: '0.25'
+      fill_in 'time_entry_comments', with: note
+      select 'Development', from: 'time_entry_activity_id'
+      within('form#new_time_entry') { click_button 'Create', exact: true }
+      expect(page).to have_current_path("/projects/#{PROJECT_ID}/time_entries")
+      expect(page).to have_content(note)
+    end
+    begin
+      Capybara.using_session(:notification_admin) do
+        login_as(ADMIN_USER, NEW_ADMIN_PASS)
+        expect(page).to have_link('Sign out', visible: :all)
+        create_notice_rule.call(live_title)
+        award_member_time.call('Synthetic live notification')
+        expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 0)
+      end
+      expect(page).to have_css('.achievement_toast.show .achievement_toast_text', text: live_title, wait: 12)
+      expect(page.current_path).to eq(member_path)
+      expect(page.evaluate_script('window.pervokaSamePageProof')).to eq('member-page-stays-open')
+      take_screenshot('26_live_notification_same_page')
+      Capybara.using_session(:notification_admin) do
+        sleep 3.2
+        expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 0)
+        take_screenshot('27_other_user_no_notification')
+      end
+      expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 10)
+      # A new tab from the same browser session must not redisplay after ACK.
+      second_tab = window_opened_by { page.execute_script('window.open(arguments[0], "_blank")', member_path) }
+      within_window(second_tab) do
+        expect(page).to have_css('table.achievement_leaderboard')
+        sleep 3.2
+        expect(page).to have_no_css('.achievement_toast_text', text: live_title, wait: 0)
+        take_screenshot('28_same_user_new_tab_no_duplicate')
+      end
+      second_tab.close
+
+      puts "\n  Phase 18: a winning response is lost; later page-load fallback recovers it"
+      # Drop a genuine successful claim response after it reached the
+      # database, then block further foreground claims on this page.
+      page.execute_script(<<~JS)
+        (() => {
+          const realFetch = window.fetch.bind(window);
+          window.fetch = async (url, options) => {
+            const isClaim = new URL(url, window.location.href).pathname.endsWith('/achievements/notifications/claim');
+            if (isClaim && window.pervokaLostClaim) throw new Error('synthetic network outage');
+            const response = await realFetch(url, options);
+            if (isClaim && response.ok) {
+              const packet = await response.clone().json();
+              if (packet.notifications.some(n => n.message.includes('Recovered notification'))) {
+                window.pervokaLostClaim = true;
+                throw new Error('synthetic dropped claim response');
+              }
+            }
+            return response;
+          };
+        })();
+      JS
+      Capybara.using_session(:notification_admin) do
+        create_notice_rule.call(fallback_title)
+        award_member_time.call('Synthetic fallback notification')
+        expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
+      end
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 16
+      until page.evaluate_script('Boolean(window.pervokaLostClaim)')
+        raise 'Expected a successful claim response to be dropped' if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+        sleep 0.25
+      end
+      expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
+      # The 30-second lease must expire; no receipt was sent.
+      sleep 31
+      visit member_path
+      expect(page).to have_css('#achievement-toast-container[data-initial-token]:not([data-initial-token=""])')
+      expect(page).to have_css('.achievement_toast.show .achievement_toast_text', text: fallback_title)
+      take_screenshot('29_notification_reload_recovered')
+      expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 10)
+      visit member_path
+      sleep 3.2
+      expect(page).to have_no_css('.achievement_toast_text', text: fallback_title, wait: 0)
+    ensure
+      Capybara.using_session(:notification_admin) { page.driver.quit }
+    end
+
     puts "\n  All phases passed"
   end
 end

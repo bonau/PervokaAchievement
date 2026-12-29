@@ -4,7 +4,7 @@ Open **Administration → Achievement Settings → Custom achievements → New c
 Create a draft, choose the event and use the nested condition editor. Set title, description,
 quote, category, tier and points; optionally require multiple distinct matching events.
 Enable the rule when ready. New awards use the existing achievement dashboard, profile,
-score, mail and next-page toast. The rule editor is administration-only.
+score, mail and same-page toast (with a page-load fallback). The rule editor is administration-only.
 
 ## Examples and event semantics
 
@@ -91,7 +91,15 @@ duplicated custom-rule row or numeric ID is allocated. Existing REST types, name
 and points are unchanged. The v1.1 unversioned and v1.2 schema 2 packets select the legacy
 JSON expression where necessary. Schema 3 packets use the raw typed snapshot comparisons
 and retain the old boolean fields because they are part of the v1.2 custom-rule catalog.
-The existing custom rules still accept valid schema 2 packets.
+The existing custom rules still accept valid schema 2 packets. Schema 4 (v1.3.1+)
+records the corrected event-time priority and Redmine local calendar values. The
+custom `first_issue` and `first_love` flags now mean the first observable event
+in retained issue/journal history, not every creation/assignment. The flags can
+be unknown if an observation failed; any rule referencing an unknown/missing
+flag fails closed, including NOT and OR. Older schema 2/3 first flags are not
+trusted, and older priority flags are not interpreted as the new criterion.
+The built-in milestone awards still allow a later qualifying event to award a
+missing milestone once. v1.4 retains schema 4.
 
 See [Built-in rules](BUILTIN_RULES.md) for the mapping, supported packet versions, and v2.0
 migration boundary. Existing programmatic registrations, awards, progress and subscribers

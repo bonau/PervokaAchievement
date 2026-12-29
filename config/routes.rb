@@ -3,6 +3,8 @@
 
 get 'achievements', :to => 'achievements#index'
 get 'achievements/leaderboard', :to => 'achievements#leaderboard', :as => 'achievement_leaderboard'
+post 'achievements/notifications/claim', to: 'achievement_notifications#claim', as: 'achievement_notification_claim'
+post 'achievements/notifications/acknowledge', to: 'achievement_notifications#acknowledge', as: 'achievement_notification_acknowledge'
 get 'achievements/:id', :to => 'achievements#show', :as => 'user_achievements'
 patch 'achievements/visibility', :to => 'achievements#update_visibility', :as => 'achievement_visibility'
 

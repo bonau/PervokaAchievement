@@ -99,7 +99,10 @@ users' access to the detailed profile.
 ## Plugin API
 
 The Plugin API allows other Redmine plugins to integrate with the achievement system
-without modifying PervokaAchievement's source code.
+without modifying PervokaAchievement's source code. Dynamic class registration and
+explicit synchronous award/progress paths are deprecated in v1.4 but still function
+throughout 1.x. See [v2.0 migration guide](V2_MIGRATION.md) for the planned class-free
+replacement and the currently supported custom-rule path.
 
 ### Registering an Achievement
 
@@ -181,3 +184,11 @@ The `GET /achievements/:user_id.json` endpoint respects user privacy settings:
 ### Permissions
 
 All achievement endpoints (both HTML and JSON) require the `view_achievements` permission assigned to the user's role in at least one project.
+
+### Browser notification transport (internal)
+
+The v1.4 claims/acknowledgments are private browser-session POST actions guarded by
+CSRF, `view_achievements`, and current user identity; they are not additional public
+REST endpoints and do not accept API-key impersonation or a target user. Integration
+plugins should continue subscribing to committed `achievement_unlocked` events,
+not call internal notification routes.

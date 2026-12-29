@@ -2,12 +2,12 @@ Redmine::Plugin.register :pervoka_achievement do
   name 'Pervoka Achievement plugin'
   author 'munouzin'
   description 'An extensible achievement system for redmine, a fantastic project management web application.'
-  version '1.3.1'
+  version '1.4.0'
   url 'https://github.com/bonau/PervokaAchievement'
   author_url 'https://github.com/bonau'
 
   project_module :pervoka_achievement do
-    permission :view_achievements, { achievements: [:index, :show, :leaderboard] }, require: :loggedin, read: true
+    permission :view_achievements, { achievements: [:index, :show, :leaderboard], achievement_notifications: [:claim, :acknowledge] }, require: :loggedin, read: true
   end
 
   menu :account_menu, :achievements, {controller: 'achievements', action: 'index'},

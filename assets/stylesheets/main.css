@@ -283,6 +283,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-width: calc(100vw - 40px);
+  pointer-events: none;
 }
 
 .achievement_toast
@@ -296,6 +298,8 @@
   border-radius: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   font-size: 14px;
+  pointer-events: auto;
+  min-width: 0;
   opacity: 0;
   transform: translateX(100%);
   transition: opacity 0.3s ease, transform 0.3s ease;
@@ -322,6 +326,8 @@
 .achievement_toast_text
 {
   flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .achievement_toast_close

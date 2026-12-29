@@ -113,7 +113,7 @@ module PervokaAchievement
     # when a user has no timezone configured. Pass a separate UTC Time so
     # Redmine's localtime fallback cannot mutate the captured event instant.
     def self.local_time(actor, instant = Time.current)
-      utc = instant.to_time.getutc
+      utc = instant.getutc.dup
       actor.is_a?(User) ? actor.convert_time_to_user_timezone(utc) : utc.getlocal
     end
 

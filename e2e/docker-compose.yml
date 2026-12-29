@@ -28,6 +28,9 @@ services:
   chrome:
     image: docker.io/selenium/standalone-chrome:latest
     shm_size: 2g
+    environment:
+      SE_NODE_MAX_SESSIONS: 2
+      SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
 
   test:
     build:

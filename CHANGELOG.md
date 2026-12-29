@@ -2,6 +2,13 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [1.4.0]
+
+- Deliver committed achievement notifications to foreground Redmine pages via bounded same-origin checks, retaining next-page fallback.
+- Lease pending awards atomically across web processes and tabs; acknowledge after rendering and recover expired unacknowledged claims. Browser transport uses session authentication, permission checks, CSRF and text-only rendering.
+- Add backward-compatible notification lease columns/indexes; preserve earned awards, historical delivery state and event schema 4.
+- Document the class-free migration path and deprecations for v2.0 while keeping the 1.x compatibility contract.
+
 ## [1.3.1]
 
 - Improve compatibility with retained historical award records and configurable achievement viewing permissions.

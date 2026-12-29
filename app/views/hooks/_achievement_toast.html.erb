@@ -1,23 +1,16 @@
-<div id="achievement-toast-container" role="status" aria-live="polite">
-  <% titles.each do |title| %>
-    <div class="achievement_toast" role="alert">
+<div id="achievement-toast-container" role="status" aria-live="polite"
+     data-claim-url="<%= achievement_notification_claim_path %>"
+     data-ack-url="<%= achievement_notification_acknowledge_path %>"
+     data-user-id="<%= notification_user_id %>"
+     data-close-label="<%= l(:button_close) %>"
+     data-initial-token="<%= batch[:token] %>"
+     data-lease-seconds="<%= PervokaAchievement::NotificationClaims::LEASE.to_i %>">
+  <% batch[:notifications].each do |entry| %>
+    <div class="achievement_toast" data-award-id="<%= entry[:id] %>">
       <span class="achievement_toast_icon" aria-hidden="true">&#9733;</span>
-      <span class="achievement_toast_text"><%= l(:'achievement.unlocked', title: title) %></span>
-      <button class="achievement_toast_close" onclick="this.parentElement.remove()" aria-label="<%= l(:button_close) %>">&times;</button>
+      <span class="achievement_toast_text"><%= entry[:message] %></span>
+      <button type="button" class="achievement_toast_close" aria-label="<%= l(:button_close) %>">&times;</button>
     </div>
   <% end %>
 </div>
-<script>
-  (function() {
-    var toasts = document.querySelectorAll('.achievement_toast');
-    toasts.forEach(function(toast, i) {
-      setTimeout(function() { toast.classList.add('show'); }, i * 300);
-      setTimeout(function() { toast.classList.add('fade_out'); }, 6000 + i * 300);
-      setTimeout(function() { toast.remove(); }, 6500 + i * 300);
-    });
-    setTimeout(function() {
-      var container = document.getElementById('achievement-toast-container');
-      if (container && container.children.length === 0) container.remove();
-    }, 8000);
-  })();
-</script>
+<%= javascript_include_tag 'achievement_notifications', plugin: 'pervoka_achievement', defer: true %>

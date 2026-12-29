@@ -49,6 +49,7 @@ module PervokaAchievement
       # @return [Class] the generated achievement class
       def register_achievement(key, **options)
         key = key.to_sym
+        Rails.logger.warn('[PervokaAchievement] register_achievement is a deprecated 1.x compatibility API; see docs/V2_MIGRATION.md')
         raise ArgumentError, "Achievement :#{key} is already registered" if external_achievements.key?(key)
 
         class_name = key.to_s.camelize + 'Achievement'
