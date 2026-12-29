@@ -8,6 +8,8 @@ RSpec.describe AchievementNotificationsController, type: :controller do
   before do
     Role.where.not(builtin: Role::BUILTIN_ANONYMOUS).each { |role| role.add_permission!(:view_achievements) }
     request.session[:user_id] = user.id
+    request.session[:tk] = user.generate_session_token
+    request.headers['Accept'] = 'application/json'
     User.current = user
   end
   after { User.current = nil }
@@ -15,7 +17,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
   it 'claims only the signed-in permitted user and returns no-store localized text' do
     ours = FirstLoveAchievement.create!(user: user)
     theirs = FirstLoveAchievement.create!(user: other)
-    post :claim, params: { expected_user_id: user.id, user_id: other.id }, format: :json
+    post :claim, params: { expected_user_id: user.id, user_id: other.id }
     expect(response).to have_http_status(:ok)
     expect(response.headers['Cache-Control']).to include('no-store')
     body = JSON.parse(response.body)
@@ -24,17 +26,17 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     expect(ours.reload.notified_at).to be_nil
     expect(theirs.reload.notification_claim_token).to be_nil
     token = body.fetch('token')
-    post :acknowledge, params: { expected_user_id: user.id, token: token, user_id: other.id }, format: :json
+    post :acknowledge, params: { expected_user_id: user.id, token: token, user_id: other.id }
     expect(response).to have_http_status(:no_content)
     expect(ours.reload.notified_at).to be_present
     expect(theirs.reload.notified_at).to be_nil
-    post :claim, params: { expected_user_id: user.id }, format: :json
+    post :claim, params: { expected_user_id: user.id }
     expect(JSON.parse(response.body).fetch('notifications')).to be_empty
   end
 
   it 'does not allow an older tab or a forged expected recipient to claim' do
     award = FirstLoveAchievement.create!(user: user)
-    post :claim, params: { expected_user_id: other.id }, format: :json
+    post :claim, params: { expected_user_id: other.id }
     expect(response).to have_http_status(:forbidden)
     expect(award.reload.notification_claim_token).to be_nil
   end
@@ -43,7 +45,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     award = FirstLoveAchievement.create!(user: other)
     claim = PervokaAchievement::NotificationClaims.claim(other)
     expect(claim[:notifications].map { |item| item[:id] }).to include(award.id)
-    post :acknowledge, params: { expected_user_id: user.id, token: claim[:token] }, format: :json
+    post :acknowledge, params: { expected_user_id: user.id, token: claim[:token] }
     expect(response).to have_http_status(:no_content)
     expect(award.reload.notified_at).to be_nil
   end
@@ -52,15 +54,15 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     award = FirstLoveAchievement.create!(user: user)
     claim = PervokaAchievement::NotificationClaims.claim(user)
     Role.all.each { |role| role.remove_permission!(:view_achievements) }
-    post :claim, params: { expected_user_id: user.id }, format: :json
+    post :claim, params: { expected_user_id: user.id }
     expect(response).to have_http_status(:forbidden)
-    post :acknowledge, params: { expected_user_id: user.id, token: claim[:token] }, format: :json
+    post :acknowledge, params: { expected_user_id: user.id, token: claim[:token] }
     expect(response).to have_http_status(:forbidden)
     expect(award.reload.notified_at).to be_nil
   end
 
   it 'rejects malformed tokens without acknowledging a record' do
-    post :acknowledge, params: { expected_user_id: user.id, token: { bogus: 'value' } }, format: :json
+    post :acknowledge, params: { expected_user_id: user.id, token: { bogus: 'value' } }
     expect(response).to have_http_status(:bad_request)
   end
 
@@ -72,18 +74,31 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     previous = described_class.allow_forgery_protection
     described_class.allow_forgery_protection = true
     award = FirstLoveAchievement.create!(user: user)
-    expect do
-      post :claim, params: { expected_user_id: user.id }, format: :json
-    end.to raise_error(ActionController::InvalidAuthenticityToken)
+    post :claim, params: { expected_user_id: user.id }
+    # Redmine catches the invalid authenticity token and renders 422.
+    expect(response).to have_http_status(422)
     expect(award.reload.notification_claim_token).to be_nil
   ensure
     described_class.allow_forgery_protection = previous
   end
 
+  it 'rejects explicit Redmine API requests even with a valid API key' do
+    previous = Setting.rest_api_enabled
+    Setting.rest_api_enabled = '1'
+    token = Token.create!(user: user, action: 'api')
+    award = FirstLoveAchievement.create!(user: user)
+    post :claim, params: { expected_user_id: user.id, key: token.value }, format: :json
+    expect(response).to have_http_status(:unauthorized)
+    expect(award.reload.notification_claim_token).to be_nil
+  ensure
+    token&.destroy
+    Setting.rest_api_enabled = previous
+  end
+
   it 'has no anonymous claim access' do
     request.session.delete(:user_id)
     User.current = User.anonymous
-    post :claim, params: { expected_user_id: user.id }, format: :json
+    post :claim, params: { expected_user_id: user.id }
     expect(response.status).to be_in([302, 401, 403])
     expect(response.body).not_to include('notifications')
   end

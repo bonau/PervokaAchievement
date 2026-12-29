@@ -27,8 +27,8 @@ RSpec.describe PervokaAchievement::Hooks::ViewsUsersHook do
       allow(user).to receive(:allowed_to?).with(:view_achievements, nil, global: true).and_return(true)
       Achievement.where(user_id: user.id, notified_at: nil).update_all(notified_at: Time.current)
       controller = double('layout controller')
-      expect(controller).to receive(:render_to_string).with(partial: 'hooks/achievement_toast',
-        locals: { batch: { token: nil, notifications: [] }, notification_user_id: user.id }).and_return('empty shell')
+      expect(controller).to receive(:render_to_string).with({ partial: 'hooks/achievement_toast',
+        locals: { batch: { token: nil, notifications: [] }, notification_user_id: user.id } }).and_return('empty shell')
       expect(hook.view_layouts_base_body_bottom({ controller: controller })).to eq('empty shell')
     end
   end

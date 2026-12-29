@@ -22,7 +22,7 @@ class AchievementNotificationsController < ApplicationController
 
   def notification_access
     response.headers['Cache-Control'] = 'private, no-store'
-    unless User.current.logged?
+    if api_request? || !User.current.logged?
       head :unauthorized
       return
     end
