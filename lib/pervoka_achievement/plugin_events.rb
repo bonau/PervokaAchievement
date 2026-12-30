@@ -80,9 +80,15 @@ module PervokaAchievement
       # A report can happen inside the caller's or the job's transaction. The
       # savepoint keeps a failed query of a subscriber from breaking it.
       def notify(name, payload)
-        return ActiveSupport::Notifications.instrument(name, payload) unless ActiveRecord::Base.connection.transaction_open?
+        connection = ActiveRecord::Base.connection
+        return ActiveSupport::Notifications.instrument(name, payload) unless connection.transaction_open?
 
-        ActiveRecord::Base.transaction(requires_new: true) { ActiveSupport::Notifications.instrument(name, payload) }
+        ActiveRecord::Base.transaction(requires_new: true) do
+          ActiveSupport::Notifications.instrument(name, payload)
+          # PostgreSQL refuses this after a failed query that the subscriber
+          # rescued itself, which is what makes the savepoint roll back.
+          connection.execute('SELECT 1')
+        end
       end
 
       def known_name?(name)
