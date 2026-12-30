@@ -41,11 +41,18 @@ RSpec.describe 'Plugin report transaction boundaries', type: :model do
     contender = Thread.new do
       AchievementSetting.connection_pool.with_connection do
         AchievementSetting.transaction do
-          AchievementSetting.where(id: heavy.map(&:id)).update_all(custom_points: 1)
+          connection = AchievementSetting.connection
+          # MySQL may choose a full table scan for an IN-list on a tiny test
+          # table, locking the victim row before the cycle is constructed.
+          # Force individual PK updates and PK lock reads only.
+          table = AchievementSetting.quoted_table_name
+          heavy.each do |row|
+            connection.execute("UPDATE #{table} FORCE INDEX (PRIMARY) SET custom_points = 1 WHERE id = #{Integer(row.id)}")
+          end
           ready << true
           proceed.pop
           attempting << true
-          AchievementSetting.lock.find(victim.id)
+          connection.execute("SELECT id FROM #{table} FORCE INDEX (PRIMARY) WHERE id = #{Integer(victim.id)} FOR UPDATE")
         end
       end
       :committed
@@ -53,10 +60,12 @@ RSpec.describe 'Plugin report transaction boundaries', type: :model do
 
     Timeout.timeout(30) { ready.pop }
     conflict = lambda do
-      AchievementSetting.lock.find(victim.id)
+      connection = AchievementSetting.connection
+      table = AchievementSetting.quoted_table_name
+      connection.execute("SELECT id FROM #{table} FORCE INDEX (PRIMARY) WHERE id = #{Integer(victim.id)} FOR UPDATE")
       proceed << true
       Timeout.timeout(30) { attempting.pop }
-      AchievementSetting.lock.find(heavy.first.id)
+      connection.execute("SELECT id FROM #{table} FORCE INDEX (PRIMARY) WHERE id = #{Integer(heavy.first.id)} FOR UPDATE")
     end
     yield victim, later, conflict
     expect(Timeout.timeout(30) { contender.value }).to eq(:committed)
@@ -71,9 +80,9 @@ RSpec.describe 'Plugin report transaction boundaries', type: :model do
       @subscriber = ActiveSupport::Notifications.subscribe('event_rejected.pervoka_achievement') { conflict.call }
       expect do
         AchievementSetting.transaction do
-          victim.update!(custom_points: 8)
+          victim.update_columns(custom_points: 8)
           api.emit('sample_plugin.report.missing', user: @actor, subject_id: 1)
-          later.update!(custom_points: 9) # cannot run if the earlier transaction died
+          later.update_columns(custom_points: 9) # cannot run if the earlier transaction died
         end
       end.to raise_error(ActiveRecord::Deadlocked)
       expect(victim.reload.custom_points).to eq(0)
