@@ -8,8 +8,8 @@
   <ul class="custom-rules-list">
     <% @rules.each do |rule| %>
       <li class="box custom-rule-summary">
-        <h3><%= link_to rule.title, edit_admin_custom_achievement_path(rule) %></h3>
-        <p><%= rule.description %></p>
+        <h3><%= link_to rule.display_text(:title), edit_admin_custom_achievement_path(rule) %></h3>
+        <p><%= rule.display_text(:description) %></p>
         <p><code><%= rule.event_name %></code> · <%= rule.points %> <%= l(:'achievement.points_unit') %> · <%= l(rule.enabled? ? :label_custom_rule_enabled : :label_custom_rule_disabled) %></p>
       </li>
     <% end %>

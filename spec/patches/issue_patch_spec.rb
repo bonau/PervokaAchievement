@@ -49,6 +49,7 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     end
     expect(events.select { |name, _| name == 'issue.created' }.map { |_, facts| facts['first_issue'] }).to eq([true, false])
     expect(events.select { |name, _| name == 'issue.assigned' }.map { |_, facts| facts['first_love'] }).to eq([true, false])
+    expect(FirstAchievementOccurrence.where(user_id: fresh.id)).to be_empty
   end
 
   it 'captures local calendar facts without changing the event instant' do
@@ -91,11 +92,11 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     Setting.default_users_time_zone = previous_default
   end
 
-  it 'keeps other committed issue events when a first-observation INSERT fails' do
-    allow(FirstAchievementOccurrence).to receive(:create!) do
+  it 'keeps other committed issue events when a read-only first candidate query fails' do
+    allow(FirstAchievementOccurrence).to receive(:candidate).and_wrap_original do |method, &block|
       # An actual database error inside the observation savepoint, not just a
       # Ruby exception. The fixture never touches production tables or data.
-      FirstAchievementOccurrence.connection.execute('SELECT nonexistent_first_fact_column FROM first_achievement_occurrences')
+      method.call { FirstAchievementOccurrence.connection.execute('SELECT nonexistent_first_fact_column FROM first_achievement_occurrences') }
     end
     Issue.create!(project_id: 1, tracker_id: 1, subject: 'Synthetic observation failure',
       author_id: user.id, assigned_to_id: user.id, status_id: 1, priority: IssuePriority.first)

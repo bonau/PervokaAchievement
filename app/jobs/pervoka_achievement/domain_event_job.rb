@@ -5,7 +5,7 @@ module PervokaAchievement
     queue_as :default
     # Event facts belong in the queue only, never in the application log.
     self.log_arguments = false
-    retry_on ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout, wait: 5.seconds, attempts: 5
+    retry_on(*TransientErrors::CLASSES, wait: 5.seconds, attempts: 5)
 
     def perform(event_name, facts)
       return unless facts.is_a?(Hash) && facts['actor_id']
@@ -17,11 +17,13 @@ module PervokaAchievement
 
       # Serialize awards for the same actor, including re-deliveries.
       # Redmine's User#lock! locks the account, not the database row.
-      User.transaction do
-        actor = User.lock.find_by(id: facts.fetch('actor_id'))
-        next unless actor
+      PluginDefinitions.with_binding_snapshot do
+        User.transaction do
+          actor = User.lock.find_by(id: facts.fetch('actor_id'))
+          next unless actor
 
-        core ? RuleEngine.evaluate(event_name, actor, facts) : PluginEvents.evaluate(event_name, actor, facts)
+          core ? RuleEngine.evaluate(event_name, actor, facts) : PluginEvents.evaluate(event_name, actor, facts)
+        end
       end
     end
 

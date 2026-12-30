@@ -3,8 +3,8 @@ module PervokaAchievement
   # Values are scalar committed snapshots. Aggregate names are fixed calculations,
   # never user-supplied queries or method paths.
   module RuleCatalog
-    SCHEMA_VERSION = 4
-    SUPPORTED_SCHEMA_VERSIONS = [2, 3, SCHEMA_VERSION].freeze
+    SCHEMA_VERSION = 5
+    SUPPORTED_SCHEMA_VERSIONS = [2, 3, 4, SCHEMA_VERSION].freeze
     COMMON_FIELDS = { 'actor_id' => 'number', 'subject_id' => 'number' }.freeze
     ISSUE = { 'tracker_id' => 'number', 'tracker_name' => 'string', 'tracker_name_normalized' => 'string',
               'project_id' => 'number', 'author_id' => 'number',

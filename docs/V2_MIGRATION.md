@@ -125,3 +125,9 @@ old object argument so existing queued messages can still finish. Stop producers
 and drain the mail queue **while on v1.6** before removing the achievement classes
 in v2.0. An older GlobalID referencing a removed class cannot deserialize after
 the upgrade. Coordinate web/worker shutdown and backup.
+
+v1.6 emits schema 5. Drain old workers and deploy web/workers together; a v1.5 worker
+does not process the new schema. To roll back, stop v1.6 producers and drain schema-5
+work first. Old first-observation rows retain their IDs and tokens; rolling back
+migration 015 removes only the new arbitration fields. Do not roll back database data
+without a backup. Existing stored text is not rewritten by v1.6 display corrections.

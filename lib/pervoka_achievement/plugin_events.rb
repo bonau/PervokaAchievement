@@ -146,7 +146,7 @@ module PervokaAchievement
       # is never counted again. nil: an older or damaged packet, no award.
       def packet_keys(facts)
         keys = facts['plugin_definitions']
-        return unless keys.is_a?(Array) && facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
+        return unless keys.is_a?(Array) && [4, RuleCatalog::SCHEMA_VERSION].include?(facts['schema_version'])
         return if keys.size > PluginDefinitions::MAX_ACHIEVEMENTS_PER_EVENT
 
         keys if keys.all? { |key| key.is_a?(String) && PluginDefinitions::ACHIEVEMENT_KEY.match?(key) }
@@ -163,7 +163,7 @@ module PervokaAchievement
           PluginDefinitions.inactive_reason(definition) || (apply(definition, actor, facts) if listed)
         end
         report('event_failed', definition.event_name, reason, achievement_key: definition.key) if reason
-      rescue ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout
+      rescue *TransientErrors::CLASSES
         raise
       rescue StandardError
         report('event_failed', definition.event_name, 'delivery_failed', achievement_key: definition.key)

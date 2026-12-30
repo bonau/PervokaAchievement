@@ -144,7 +144,12 @@ RSpec.describe 'Committed award lifecycle', type: :model do
   end
 
   it 'allows at most one successful first observation across independent connections' do
-    results = parallel { FirstAchievementOccurrence.observe(@actor.id, 'issue.created') { true } }
+    results = parallel do
+      User.transaction do
+        User.lock.find(@actor.id)
+        FirstAchievementOccurrence.resolve(@actor.id, 'issue.created', SecureRandom.uuid, Time.current, true)
+      end
+    end
     expect(results.count(true)).to eq(1)
     expect(results.count(false)).to eq(3)
   end

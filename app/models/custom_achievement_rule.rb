@@ -52,9 +52,9 @@ class CustomAchievementRule < ActiveRecord::Base
 
   def display_text(field)
     case field.to_sym
-    when :title then title
-    when :description then description
-    when :quote then quote
+    when :title then PervokaAchievement::DisplayText.plain(title)
+    when :description then PervokaAchievement::DisplayText.plain(description)
+    when :quote then PervokaAchievement::DisplayText.plain(quote)
     end
   end
 

@@ -1,4 +1,8 @@
 class AdminAchievementsController < ApplicationController
+  around_action do |_controller, action|
+    PervokaAchievement::PluginDefinitions.with_binding_snapshot { action.call }
+  end
+
   # Explicitly retain Redmine's default browser-session forgery protection.
   protect_from_forgery with: :exception, prepend: true
   before_action :require_admin

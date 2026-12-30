@@ -408,3 +408,39 @@
   background-color: #edf0f2; border-color: #9aabb9;
 }
 #custom-rule-editor, .achievement_entry { scroll-margin-top: 76px; }
+
+/* Plugin-specific warning stays readable against Redmine's cream background. */
+#inactive-achievement-definitions {
+  color: #6b4500;
+  background-color: #f3edd1;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  /* A single, labeled stack of editable fields per achievement, rather than
+     forcing the admin to pan a nine-column table on a touch screen. */
+  .achievement-settings-scroll { overflow-x: visible; }
+  #achievement-settings-scroll table.list,
+  #achievement-settings-scroll tbody,
+  #achievement-settings-scroll tr,
+  #achievement-settings-scroll td { display: block; width: 100%; box-sizing: border-box; }
+  #achievement-settings-scroll thead {
+    position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden;
+  }
+  #achievement-settings-scroll tbody tr {
+    border: 1px solid #c7ced4; border-radius: 5px; margin: 8px 0;
+    padding: 8px; text-align: left;
+  }
+  #achievement-settings-scroll tbody td {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    white-space: normal; text-align: left; overflow-wrap: anywhere;
+    padding: 4px 0; border: 0; min-width: 0;
+  }
+  #achievement-settings-scroll tbody td::before {
+    content: attr(data-label); font-weight: 600; flex: 0 0 100%;
+  }
+  #achievement-settings-scroll input:not([type="checkbox"]):not([type="hidden"]) {
+    box-sizing: border-box; width: 100% !important; max-width: 100%; min-width: 0;
+  }
+  #achievement-settings-scroll .achievement-setting-name { font-weight: 600; }
+}

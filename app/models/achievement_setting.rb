@@ -17,7 +17,7 @@ class AchievementSetting < ActiveRecord::Base
 
   def display_text(field, locale_key)
     custom = send("custom_#{field}")
-    custom.presence || I18n.t(locale_key)
+    custom.present? ? PervokaAchievement::DisplayText.plain(custom) : I18n.t(locale_key)
   end
 
   private

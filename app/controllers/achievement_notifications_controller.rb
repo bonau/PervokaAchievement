@@ -1,4 +1,8 @@
 class AchievementNotificationsController < ApplicationController
+  around_action do |_controller, action|
+    PervokaAchievement::PluginDefinitions.with_binding_snapshot { action.call }
+  end
+
   protect_from_forgery with: :exception, prepend: true
   # Prepended after the line above, so it runs before the CSRF check. These
   # requests only read the session. A late answer must never put an older
