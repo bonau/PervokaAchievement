@@ -1,7 +1,8 @@
 en:
   text_achievement_definitions_inactive: "Some plugin achievements are not active. Existing awards remain readable."
   text_achievement_definition_identity_unbound: "waiting for its plugin's database migration (redmine:plugins:migrate)"
-  text_achievement_definition_legacy_class_present: "its previous class is still registered, which keeps handling it"
+  text_achievement_undefined_types: "Stored awards whose achievement is no longer defined. They stay readable; without a point override they add no points. Awards without a type keep their former default points."
+  label_achievement_without_type: "(no type)"
   label_achievement_notification_poll_interval: "Live notification check interval"
   label_achievement_notification_page_load_only: "Page load only (disable polling)"
   text_achievement_notification_seconds: "%{count} seconds"

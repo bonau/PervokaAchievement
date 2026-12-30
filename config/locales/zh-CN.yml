@@ -1,7 +1,8 @@
 "zh-CN":
   text_achievement_definitions_inactive: "部分插件成就尚未生效，已有奖项仍可查看。"
   text_achievement_definition_identity_unbound: "等待该插件执行数据库迁移（redmine:plugins:migrate）"
-  text_achievement_definition_legacy_class_present: "旧类别仍在注册中，继续由旧类别处理"
+  text_achievement_undefined_types: "以下奖项的成就已没有定义。奖项仍可查看；没有自定义点数时不计分，没有类型的旧奖项则保留原来的默认点数。"
+  label_achievement_without_type: "（没有类型）"
   label_achievement_notification_poll_interval: "实时通知查询间隔"
   label_achievement_notification_page_load_only: "仅在加载页面时通知（停用轮询）"
   text_achievement_notification_seconds: "%{count} 秒"

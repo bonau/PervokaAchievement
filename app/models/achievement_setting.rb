@@ -6,12 +6,12 @@ class AchievementSetting < ActiveRecord::Base
 
   before_validation :sanitize_custom_text
 
-  def self.for(achievement_class)
-    find_or_initialize_by(achievement_type: achievement_class.name)
+  def self.for(definition)
+    find_or_initialize_by(achievement_type: definition.name)
   end
 
-  def self.enabled?(achievement_class)
-    setting = find_by(achievement_type: achievement_class.name)
+  def self.enabled?(definition)
+    setting = find_by(achievement_type: definition.name)
     setting.nil? || setting.enabled?
   end
 

@@ -14,6 +14,17 @@
   </div>
 <% end %>
 
+<% if @undefined_types.any? %>
+  <div class="flash notice" id="undefined-achievement-types">
+    <%= l(:text_achievement_undefined_types) %>
+    <ul>
+      <% @undefined_types.each do |type, count| %>
+        <li><%= type || l(:label_achievement_without_type) %>: <%= count %></li>
+      <% end %>
+    </ul>
+  </div>
+<% end %>
+
 <%= form_tag(bulk_update_admin_achievements_path, method: :patch) do %>
   <div id="achievement-settings-scroll" class="achievement-settings-scroll" role="region"
        aria-labelledby="achievement-settings-heading" tabindex="0">
@@ -32,48 +43,48 @@
         </tr>
       </thead>
       <tbody>
-        <% @achievement_classes.each do |klass| %>
-          <% setting = @settings[klass.name] || AchievementSetting.new(enabled: true) %>
-          <% seed = PervokaAchievement::BuiltinRules.for_type(klass.name) %>
+        <% @definitions.each do |definition| %>
+          <% setting = @settings[definition.name] || AchievementSetting.new(enabled: true) %>
+          <% seed = PervokaAchievement::BuiltinRules.for_type(definition.name) %>
           <tr class="<%= cycle('odd', 'even') %>"<% if seed %> data-rule-source="builtin"<% end %>>
             <td class="center" data-label="<%= l(:field_enabled) %>">
-              <%= hidden_field_tag "settings[#{klass.name}][enabled]", '0' %>
-              <label class="sr-only" for="settings_<%= klass.parameter_name %>_enabled"><%= l(:field_enabled) %> - <%= l(klass.locale_prefix(:title)) %></label>
-              <%= check_box_tag "settings[#{klass.name}][enabled]", '1', setting.enabled?, id: "settings_#{klass.parameter_name}_enabled" %>
+              <%= hidden_field_tag "settings[#{definition.name}][enabled]", '0' %>
+              <label class="sr-only" for="settings_<%= definition.parameter_name %>_enabled"><%= l(:field_enabled) %> - <%= l(definition.locale_prefix(:title)) %></label>
+              <%= check_box_tag "settings[#{definition.name}][enabled]", '1', setting.enabled?, id: "settings_#{definition.parameter_name}_enabled" %>
             </td>
             <td class="achievement-setting-name" data-label="<%= l(:label_achievement_name) %>">
-              <%= l(klass.locale_prefix(:title)) %>
-              <br /><span class="description"><%= klass.parameter_name %></span>
+              <%= l(definition.locale_prefix(:title)) %>
+              <br /><span class="description"><%= definition.parameter_name %></span>
               <% if seed %>
                 <br /><span class="description"><%= l(:label_builtin_rule) %>: <%= seed.event_name %></span>
               <% end %>
             </td>
-            <td data-label="<%= l(:label_achievement_category) %>"><%= l(:"achievement.category.#{klass.category}") %></td>
-            <td data-label="<%= l(:label_achievement_tier) %>"><span class="achievement_tier tier_<%= klass.tier %>"><%= l(:"achievement.tier.#{klass.tier}") %></span></td>
+            <td data-label="<%= l(:label_achievement_category) %>"><%= l(:"achievement.category.#{definition.category}") %></td>
+            <td data-label="<%= l(:label_achievement_tier) %>"><span class="achievement_tier tier_<%= definition.tier %>"><%= l(:"achievement.tier.#{definition.tier}") %></span></td>
             <td data-label="<%= l(:label_achievement_tags) %>">
-              <% klass.tags.each do |tag| %>
+              <% definition.tags.each do |tag| %>
                 <span class="achievement_tag tag_<%= tag %>"><%= l(:"achievement.tag.#{tag}") %></span>
               <% end %>
             </td>
             <td data-label="<%= l(:label_achievement_points) %>">
-              <%= number_field_tag "settings[#{klass.name}][custom_points]",
+              <%= number_field_tag "settings[#{definition.name}][custom_points]",
                                    setting.respond_to?(:custom_points) ? setting.custom_points : nil,
-                                   'aria-label': "#{l(:label_achievement_points)} - #{l(klass.locale_prefix(:title))}", placeholder: klass.points, min: 0, style: 'width: 60px' %>
+                                   'aria-label': "#{l(:label_achievement_points)} - #{l(definition.locale_prefix(:title))}", placeholder: definition.points, min: 0, style: 'width: 60px' %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_title) %>">
-              <%= text_field_tag "settings[#{klass.name}][custom_title]",
+              <%= text_field_tag "settings[#{definition.name}][custom_title]",
                                  PervokaAchievement::DisplayText.plain(setting.custom_title),
-                                 'aria-label': "#{l(:label_achievement_custom_title)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:title)), size: 25 %>
+                                 'aria-label': "#{l(:label_achievement_custom_title)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:title)), size: 25 %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_description) %>">
-              <%= text_field_tag "settings[#{klass.name}][custom_description]",
+              <%= text_field_tag "settings[#{definition.name}][custom_description]",
                                  PervokaAchievement::DisplayText.plain(setting.custom_description),
-                                 'aria-label': "#{l(:label_achievement_custom_description)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:description)), size: 35 %>
+                                 'aria-label': "#{l(:label_achievement_custom_description)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:description)), size: 35 %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_quote) %>">
-              <%= text_field_tag "settings[#{klass.name}][custom_quote]",
+              <%= text_field_tag "settings[#{definition.name}][custom_quote]",
                                  PervokaAchievement::DisplayText.plain(setting.custom_quote),
-                                 'aria-label': "#{l(:label_achievement_custom_quote)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:quote)), size: 30 %>
+                                 'aria-label': "#{l(:label_achievement_custom_quote)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:quote)), size: 30 %>
             </td>
           </tr>
         <% end %>

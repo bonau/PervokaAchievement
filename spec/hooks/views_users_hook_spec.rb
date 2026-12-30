@@ -39,7 +39,7 @@ RSpec.describe PervokaAchievement::Hooks::ViewsUsersHook do
       user = User.find(2)
       allow(User).to receive(:current).and_return(user)
       allow(user).to receive(:allowed_to?).with(:view_achievements, nil, global: true).and_return(true)
-      award = FirstLoveAchievement.create!(user: user)
+      award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
       controller = double('layout controller')
       expect(controller).to receive(:render_to_string) do |args|
         expect(args[:locals][:batch][:notifications].map { |item| item[:id] }).to eq([award.id])

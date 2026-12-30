@@ -43,9 +43,11 @@ module PervokaAchievement
       end
     end
 
-    # Presents the same reading interface as an achievement class, so pages,
-    # REST, mail and scores need no second code path. It is never an STI class.
+    # Presents the same reading interface as a built-in definition, so pages,
+    # REST, mail and scores need no second code path.
     class AchievementDefinition
+      include DataDefinition
+
       ATTRIBUTES = [:key, :plugin_id, :event_name, :condition_json, :target_count, :increment_field,
                     :category, :tier, :points, :tags, :replaces].freeze
       attr_reader(*ATTRIBUTES)
@@ -60,7 +62,6 @@ module PervokaAchievement
         replaces || key
       end
       alias name stored_type
-      alias to_s stored_type
 
       def parameter_name
         replaces ? replaces.underscore : key.sub(':', '__')
@@ -68,15 +69,6 @@ module PervokaAchievement
 
       def icon_name
         replaces ? parameter_name.chomp('_achievement') : 'custom_rule'
-      end
-
-      def locale_prefix(field = nil)
-        "achievement.#{parameter_name}#{".#{field}" if field}"
-      end
-
-      def effective_points(settings_cache = nil)
-        setting = settings_cache ? settings_cache[name] : AchievementSetting.find_by(achievement_type: name)
-        setting&.custom_points || points
       end
 
       def external?
@@ -187,11 +179,8 @@ module PervokaAchievement
         end
       end
 
-      # A registered class always wins, whatever the load order, so one stored
-      # identity never has two issuers and the 1.x API gains no new failure.
-      # An adopted type also needs its persisted ownership record.
+      # An adopted type needs its persisted ownership record.
       def inactive_reason(definition)
-        return 'legacy_class_present' if legacy_class_for(definition.stored_type)
         return unless definition.replaces
 
         'identity_unbound' unless bindings[definition.key] == definition.replaces
@@ -211,13 +200,6 @@ module PervokaAchievement
       def active_for_type(type)
         definition = achievements.values.find { |candidate| candidate.stored_type == type }
         definition unless definition.nil? || inactive_reason(definition)
-      end
-
-      # Ignores letter case, like the ownership record: a database that compares
-      # without case would give both names the same awards and progress.
-      def legacy_class_for(type)
-        Achievement.registered_class_for(type) ||
-          Achievement.registered_achievements.find { |klass| klass.name.present? && klass.sti_name.casecmp?(type) }
       end
 
       def owner!(name, pattern, label)

@@ -19,7 +19,7 @@ v1.1.0 已實作領域事件與背景工作。本文件記錄後續規則引擎�
 - 多個內建成就讀取 `User.current`。背景工作沒有這個值，事件必須自己帶上行為者。
 - 計數與關聯查詢發生在使用者的請求裡。規則一多，會拖慢 Redmine 本身的儲存。
 
-v1.0 的公開 API 依 SemVer 維持相容：REST 端點，以及 `PervokaAchievement::Api` 的 `register_achievement`、`award`、`increment_progress`、`on`。README 裡「繼承 `Achievement` 並在 patch 呼叫」的寫法改為舊路徑，1.x 期間繼續可用。
+v1.0 的公開 API 依 SemVer 維持相容：REST 端點，以及 `PervokaAchievement::Api` 的 `register_achievement`、`award`、`increment_progress`、`on`。README 裡「繼承 `Achievement` 並在 patch 呼叫」的寫法在 1.x 是舊路徑，v2.0 已移除。
 
 ## 共同架構
 
@@ -160,4 +160,4 @@ Redmine model after_commit
 | v1.6 | 升級準備：唯讀盤點、通知信 ID、資料庫重試與首次觀察、binding 快照、顯示和行動版改善；保留 1.x 介面。 |
 | v2.0 | 收尾：v1.2–v1.6 全部完成後，移除繼承 Achievement 再從 patch 呼叫的舊寫法與同步條件判斷。所有成就條件統一透過封閉規則引擎。保持既有資料、公開 REST 識別與不受影響的公開 API；對必須變更的契約提供明確移轉路徑。 |
 
-2026-12-28 確認 v2.0 為此收尾範圍。v1.2–v1.4 新功能不得再依賴舊同步判斷；既有相容介面在 1.x 期間仍可使用。
+2026-12-28 確認 v2.0 為此收尾範圍。升級步驟與移除項目見 [V2_MIGRATION.md](V2_MIGRATION.md)。

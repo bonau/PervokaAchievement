@@ -22,10 +22,10 @@ RSpec.describe AdminAchievementsController, type: :controller do
         expect(response).to have_http_status(:success)
       end
 
-      it 'assigns @achievement_classes' do
+      it 'assigns @definitions' do
         get :index
-        expect(assigns(:achievement_classes)).to be_a(Array)
-        expect(assigns(:achievement_classes)).to include(CreateFirstIssueAchievement)
+        expect(assigns(:definitions)).to be_a(Array)
+        expect(assigns(:definitions)).to include(Achievement.definition_for_type('CreateFirstIssueAchievement'))
       end
 
       it 'assigns @settings as a hash indexed by achievement_type' do
@@ -34,6 +34,23 @@ RSpec.describe AdminAchievementsController, type: :controller do
         settings = assigns(:settings)
         expect(settings).to be_a(Hash)
         expect(settings['CreateFirstIssueAchievement']).to be_a(AchievementSetting)
+      end
+
+      context 'with awards that nothing defines' do
+        render_views
+
+        it 'lists them apart from the editable achievements, with their number' do
+          now = Time.current
+          rows = [nil, 'Achievement', 'GoneAchievement', 'GoneAchievement', '<b>x</b>'].map do |type|
+            { user_id: admin.id, type: type, created_at: now, updated_at: now }
+          end
+          Achievement.insert_all!(rows)
+          Achievement.create!(user: admin, type: 'FirstLoveAchievement')
+          get :index
+          expect(assigns(:undefined_types)).to eq(nil => 1, 'Achievement' => 1, 'GoneAchievement' => 2, '<b>x</b>' => 1)
+          expect(response.body).to include('undefined-achievement-types', '&lt;b&gt;x&lt;/b&gt;: 1')
+          expect(response.body).not_to include('settings[GoneAchievement]')
+        end
       end
 
       it 'uses the admin layout' do

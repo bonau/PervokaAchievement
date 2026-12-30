@@ -115,12 +115,25 @@ module PervokaAchievement
         connection = ActiveRecord::Base.connection
         return ActiveSupport::Notifications.instrument(name, payload) unless connection.transaction_open?
 
+        savepoint = lost = nil
         ActiveRecord::Base.transaction(requires_new: true) do
+          savepoint = connection.current_transaction
           ActiveSupport::Notifications.instrument(name, payload)
           # PostgreSQL refuses this after a failed query that the subscriber
           # rescued itself, which is what makes the savepoint roll back.
           connection.execute('SELECT 1')
+        ensure
+          # Rails notices a deadlock itself, but forgets it when it rolls back.
+          lost = savepoint&.state&.invalidated?
         end
+      rescue *TransientErrors::CLASSES
+        raise
+      rescue StandardError => error
+        raise unless lost || TransientErrors.savepoint_missing?(error, savepoint&.savepoint_name)
+
+        # A subscriber rescued a deadlock. InnoDB has already rolled back the
+        # whole transaction: what follows would be saved without the rest.
+        raise ActiveRecord::Deadlocked, 'the open transaction was lost while reporting'
       end
 
       def known_name?(name)

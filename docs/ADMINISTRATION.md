@@ -116,4 +116,6 @@ See [API.md](API.md) for full details.
 
 ## Plugin API
 
-Other Redmine plugins can register achievements and subscribe to events. See [API.md](API.md) for the developer API reference.
+Other Redmine plugins can define achievements and subscribe to events. See [API.md](API.md) for the developer API reference.
+
+The settings page also lists what is not active: definitions of other plugins that wait for a migration, and stored awards that nothing defines any more, for example after a plugin was removed. These awards stay on the profiles. They add no points unless a point override is stored for their type.

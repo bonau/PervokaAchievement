@@ -137,12 +137,10 @@ rubocop -a
 ```ruby
 # 好的範例
 RSpec.describe Achievement do
-  describe '.check_conditions_for' do
-    context 'when condition is met' do
-      it 'awards the achievement' do
-        expect {
-          described_class.check_conditions_for(user) { true }
-        }.to change { user.achievements.count }.by(1)
+  describe '#definition' do
+    context 'when nothing defines the type any more' do
+      it 'keeps the award readable' do
+        expect(award.definition).to be_a(Achievement::ArchivedDefinition)
       end
     end
   end
@@ -152,7 +150,7 @@ end
 let(:user) { User.find(2) }
 
 # 使用 described_class
-described_class.new(user: user)
+described_class.new(user: user, type: 'FirstLoveAchievement')
 ```
 
 ## 提交訊息規範

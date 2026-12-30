@@ -17,13 +17,6 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
   end
   after { User.current = nil }
 
-  it 'retains explicit synchronous checks' do
-    allow(issue).to receive(:saved_change_to_assigned_to_id?).and_return(true)
-    allow(issue).to receive(:assigned_to).and_return(user)
-    expect(FirstLoveAchievement).to receive(:check_conditions_for).with(user)
-    issue.check_achievement
-  end
-
   it 'captures creation and assignment for the distinct recipient, and no content' do
     # Retained fixture history must not be reported as first.
     Issue.where(author_id: user.id).exists? || Issue.find(1).update_columns(author_id: user.id)
@@ -167,7 +160,7 @@ RSpec.describe PervokaAchievement::Patches::IssuePatch, type: :model do
     User.current = other
     2.times { PervokaAchievement::DomainEventJob.perform_now(name, payload) }
     expect(user.achievements.where(type: 'SpeedRunnerAchievement').count).to eq(1)
-    expect(other.awarded?(SpeedRunnerAchievement)).to be(false)
+    expect(other.awarded?('SpeedRunnerAchievement')).to be(false)
   end
 
   it 'does not reject committed saves when an inline adapter cannot schedule retries' do

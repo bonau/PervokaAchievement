@@ -117,6 +117,69 @@ RSpec.describe 'Plugin report transaction boundaries', type: :model do
     job.queue_adapter = previous if previous
   end
 
+  # How a subscriber can hide the deadlock that it caused. In each case InnoDB
+  # has already rolled back everything before it.
+  {
+    'rescues it' => ->(conflict) { conflict.call rescue nil },
+    'rescues it and raises its own error' => ->(conflict) { conflict.call rescue raise('own error') }
+  }.each do |description, subscriber|
+    it "keeps the source transaction atomic when a subscriber #{description}, next to a healthy subscriber" do
+      healthy = 0
+      with_native_mysql_deadlock do |victim, later, conflict|
+        @subscriber = ActiveSupport::Notifications.subscribe('event_rejected.pervoka_achievement') { subscriber.call(conflict) }
+        other = ActiveSupport::Notifications.subscribe('event_rejected.pervoka_achievement') { healthy += 1 }
+        expect do
+          AchievementSetting.transaction do
+            victim.update_columns(custom_points: 8)
+            api.emit('sample_plugin.report.missing', user: @actor, subject_id: 1)
+            later.update_columns(custom_points: 9)
+          end
+        end.to raise_error(ActiveRecord::Deadlocked)
+        expect([victim.reload.custom_points, later.reload.custom_points]).to eq([0, 0])
+      ensure
+        ActiveSupport::Notifications.unsubscribe(other) if other
+      end
+      expect(healthy).to be > 0
+    end
+
+    it "retries the whole worker transaction when a subscriber #{description}" do
+      previous = job.queue_adapter
+      adapter = ActiveJob::QueueAdapters::TestAdapter.new
+      job.queue_adapter = adapter
+      api.define_achievement('sample_plugin:unbound', event: 'journal.created',
+        condition: { 'always' => true }, replaces: 'ReportLegacyAchievement')
+      api.define_achievement('sample_plugin:healthy', event: 'journal.created', condition: { 'always' => true })
+      facts = { 'actor_id' => @actor.id, 'subject_id' => 1, 'schema_version' => 5, 'event_id' => SecureRandom.uuid,
+                'occurred_at' => Time.current.utc.iso8601(6), 'notes_present' => true, 'notes_length' => 5,
+                'plugin_definitions' => %w[sample_plugin:unbound sample_plugin:healthy] }
+      with_native_mysql_deadlock do |_victim, _later, conflict|
+        @subscriber = ActiveSupport::Notifications.subscribe('event_failed.pervoka_achievement') { subscriber.call(conflict) }
+        job.perform_now('journal.created', facts)
+        expect(@actor.achievements.reload).to be_empty
+        expect(adapter.enqueued_jobs.size).to eq(1)
+      end
+      ActiveSupport::Notifications.unsubscribe(@subscriber)
+      @subscriber = nil
+      ActiveJob::Base.execute(adapter.enqueued_jobs.first)
+      expect(@actor.achievements.reload.pluck(:type)).to match_array(%w[FirstCommentAchievement sample_plugin:healthy])
+    ensure
+      job.queue_adapter = previous if previous
+    end
+  end
+
+  it 'does not mistake the missing savepoint of a subscriber for a lost transaction' do
+    skip 'MySQL error 1305' unless ActiveRecord::Base.connection.adapter_name.match?(/mysql/i)
+
+    @subscriber = ActiveSupport::Notifications.subscribe('event_rejected.pervoka_achievement') do
+      ActiveRecord::Base.connection.execute('RELEASE SAVEPOINT somebody_elses_savepoint')
+    end
+    User.transaction do
+      @actor.update!(firstname: 'Kept')
+      expect(api.emit('sample_plugin.report.missing', user: @actor, subject_id: 1)).to be(false)
+    end
+    expect(@actor.reload.firstname).to eq('Kept')
+  end
+
   it 'contains a transient observer exception after commit or outside a source transaction' do
     @subscriber = ActiveSupport::Notifications.subscribe('event_rejected.pervoka_achievement') do
       raise ActiveRecord::Deadlocked, 'synthetic diagnostic failure'

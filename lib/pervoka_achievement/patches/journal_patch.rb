@@ -7,12 +7,6 @@ module PervokaAchievement
         after_create :publish_achievement_event
       end
 
-      # Compatibility for callers using the old synchronous hook explicitly.
-      def check_achievement
-        FirstCommentAchievement.check_conditions_for(self)
-        DetailedReporterAchievement.check_conditions_for(self)
-      end
-
       private
 
       def publish_achievement_event

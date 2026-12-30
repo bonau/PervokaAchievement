@@ -29,9 +29,9 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
     2.times { run_event(packet) }
     expect(actor.achievements.where(custom_achievement_rule_id: [first.id, second.id]).count).to eq(2)
     expect(actor.awarded?(first)).to be(true)
-    expect(actor.awarded?(FirstCommentAchievement)).to be(true)
+    expect(actor.awarded?('FirstCommentAchievement')).to be(true)
     expect(other.awarded?(first)).to be(false)
-    expect(actor.achievement_score).to eq(FirstCommentAchievement.points + 50)
+    expect(actor.achievement_score).to eq(Achievement.definition_for_type('FirstCommentAchievement').points + 50)
   ensure
     User.current = nil
   end

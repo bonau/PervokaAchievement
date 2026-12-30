@@ -16,15 +16,15 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
 
   it 'keeps the minimum length for detailed comments' do
     described_class.perform_now('journal.created', facts.merge('notes_length' => 199))
-    expect(user.awarded?(FirstCommentAchievement)).to be(true)
-    expect(user.awarded?(DetailedReporterAchievement)).to be(false)
+    expect(user.awarded?('FirstCommentAchievement')).to be(true)
+    expect(user.awarded?('DetailedReporterAchievement')).to be(false)
   end
 
   it 'uses captured attachment eligibility and grants each award once even on retry' do
     attachment_facts = { 'actor_id' => user.id, 'image_in_project' => true, 'paperwork_eligible' => false }
     2.times { described_class.perform_now('attachment.saved', attachment_facts) }
     expect(user.achievements.where(type: 'AttachAPictureAchievement').count).to eq(1)
-    expect(user.awarded?(PaperworkAchievement)).to be(false)
+    expect(user.awarded?('PaperworkAchievement')).to be(false)
 
     paperwork_facts = attachment_facts.merge('image_in_project' => false, 'paperwork_eligible' => true)
     2.times { described_class.perform_now('attachment.saved', paperwork_facts) }
@@ -40,8 +40,8 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
 
     expect(user.achievements.where(type: 'TimeTrackerAchievement').count).to eq(1)
     expect(user.achievements.where(type: 'WikiEditorAchievement').count).to eq(1)
-    expect(other.awarded?(TimeTrackerAchievement)).to be(false)
-    expect(other.awarded?(WikiEditorAchievement)).to be(false)
+    expect(other.awarded?('TimeTrackerAchievement')).to be(false)
+    expect(other.awarded?('WikiEditorAchievement')).to be(false)
   end
 
   it 'evaluates fixed snapshot handlers and honors disabled achievements' do
@@ -60,9 +60,9 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
       expect(user.achievements.where(type: type).count).to eq(1)
       expect(other.achievements.where(type: type)).to be_empty
     end
-    expect(user.awarded?(BugHunterAchievement)).to be(false)
-    expect(user.awarded?(SpeedRunnerAchievement)).to be(false)
-    expect(user.awarded?(PriorityExpertAchievement)).to be(false)
+    expect(user.awarded?('BugHunterAchievement')).to be(false)
+    expect(user.awarded?('SpeedRunnerAchievement')).to be(false)
+    expect(user.awarded?('PriorityExpertAchievement')).to be(false)
   end
 
   it 'ignores an event without a registered handler' do

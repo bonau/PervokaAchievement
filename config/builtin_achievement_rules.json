@@ -1,7 +1,11 @@
 [
   {
     "key": "builtin:first_comment",
-    "legacy_type": "FirstCommentAchievement",
+    "type": "FirstCommentAchievement",
+    "category": "social",
+    "tier": "bronze",
+    "points": 10,
+    "tags": ["milestone", "teamwork"],
     "event": "journal.created",
     "condition": {
       "field": "notes_present",
@@ -11,7 +15,11 @@
   },
   {
     "key": "builtin:detailed_reporter",
-    "legacy_type": "DetailedReporterAchievement",
+    "type": "DetailedReporterAchievement",
+    "category": "social",
+    "tier": "bronze",
+    "points": 15,
+    "tags": ["skill", "exploratory"],
     "event": "journal.created",
     "condition": {
       "all": [
@@ -30,7 +38,11 @@
   },
   {
     "key": "builtin:attach_a_picture",
-    "legacy_type": "AttachAPictureAchievement",
+    "type": "AttachAPictureAchievement",
+    "category": "social",
+    "tier": "bronze",
+    "points": 10,
+    "tags": ["exploratory"],
     "event": "attachment.saved",
     "condition": {
       "field": "image_in_project",
@@ -40,7 +52,11 @@
   },
   {
     "key": "builtin:paperwork",
-    "legacy_type": "PaperworkAchievement",
+    "type": "PaperworkAchievement",
+    "category": "general",
+    "tier": "bronze",
+    "points": 10,
+    "tags": ["exploratory"],
     "event": "attachment.saved",
     "condition": {
       "field": "paperwork_eligible",
@@ -50,7 +66,11 @@
   },
   {
     "key": "builtin:time_tracker",
-    "legacy_type": "TimeTrackerAchievement",
+    "type": "TimeTrackerAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 10,
+    "tags": ["milestone"],
     "event": "time_entry.created",
     "condition": {
       "always": true
@@ -58,7 +78,11 @@
   },
   {
     "key": "builtin:wiki_editor",
-    "legacy_type": "WikiEditorAchievement",
+    "type": "WikiEditorAchievement",
+    "category": "wiki",
+    "tier": "bronze",
+    "points": 10,
+    "tags": ["milestone", "exploratory"],
     "event": "wiki.updated",
     "condition": {
       "always": true
@@ -66,7 +90,11 @@
   },
   {
     "key": "builtin:first_love",
-    "legacy_type": "FirstLoveAchievement",
+    "type": "FirstLoveAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 10,
+    "tags": ["milestone"],
     "event": "issue.assigned",
     "condition": {
       "always": true
@@ -74,7 +102,11 @@
   },
   {
     "key": "builtin:self_assigned",
-    "legacy_type": "SelfAssignedAchievement",
+    "type": "SelfAssignedAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 10,
+    "tags": ["fun"],
     "event": "issue.self_assigned",
     "condition": {
       "always": true
@@ -82,7 +114,11 @@
   },
   {
     "key": "builtin:create_first_issue",
-    "legacy_type": "CreateFirstIssueAchievement",
+    "type": "CreateFirstIssueAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 10,
+    "tags": ["milestone"],
     "event": "issue.created",
     "condition": {
       "always": true
@@ -90,7 +126,11 @@
   },
   {
     "key": "builtin:bug_hunter",
-    "legacy_type": "BugHunterAchievement",
+    "type": "BugHunterAchievement",
+    "category": "issue",
+    "tier": "silver",
+    "points": 15,
+    "tags": ["exploratory"],
     "event": "issue.created",
     "condition": {
       "field": "tracker_name_normalized",
@@ -105,7 +145,11 @@
   },
   {
     "key": "builtin:multi_tracker",
-    "legacy_type": "MultiTrackerAchievement",
+    "type": "MultiTrackerAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 20,
+    "tags": ["exploratory", "skill"],
     "event": "issue.created",
     "condition": {
       "aggregate": "distinct_trackers_by_author",
@@ -120,7 +164,11 @@
   },
   {
     "key": "builtin:resolve_first_issue",
-    "legacy_type": "ResolveFirstIssueAchievement",
+    "type": "ResolveFirstIssueAchievement",
+    "category": "issue",
+    "tier": "silver",
+    "points": 15,
+    "tags": ["milestone", "skill"],
     "event": "issue.closed",
     "condition": {
       "always": true
@@ -128,7 +176,11 @@
   },
   {
     "key": "builtin:speed_runner",
-    "legacy_type": "SpeedRunnerAchievement",
+    "type": "SpeedRunnerAchievement",
+    "category": "issue",
+    "tier": "gold",
+    "points": 25,
+    "tags": ["fun", "skill"],
     "event": "issue.closed",
     "condition": {
       "field": "hours_since_created",
@@ -143,7 +195,11 @@
   },
   {
     "key": "builtin:early_bird",
-    "legacy_type": "EarlyBirdAchievement",
+    "type": "EarlyBirdAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 15,
+    "tags": ["skill"],
     "event": "issue.closed",
     "condition": {
       "field": "days_until_due",
@@ -158,7 +214,11 @@
   },
   {
     "key": "builtin:long_haul",
-    "legacy_type": "LongHaulAchievement",
+    "type": "LongHaulAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 20,
+    "tags": ["skill", "milestone"],
     "event": "issue.closed",
     "condition": {
       "field": "hours_since_created",
@@ -173,7 +233,11 @@
   },
   {
     "key": "builtin:priority_expert",
-    "legacy_type": "PriorityExpertAchievement",
+    "type": "PriorityExpertAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 15,
+    "tags": ["skill"],
     "event": "issue.closed",
     "condition": {
       "field": "priority_expert",
@@ -183,7 +247,11 @@
   },
   {
     "key": "builtin:night_owl",
-    "legacy_type": "NightOwlAchievement",
+    "type": "NightOwlAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 15,
+    "tags": ["fun"],
     "event": "issue.saved",
     "condition": {
       "any": [
@@ -207,7 +275,11 @@
   },
   {
     "key": "builtin:weekend_warrior",
-    "legacy_type": "WeekendWarriorAchievement",
+    "type": "WeekendWarriorAchievement",
+    "category": "issue",
+    "tier": "bronze",
+    "points": 15,
+    "tags": ["fun"],
     "event": "issue.saved",
     "condition": {
       "any": [
@@ -231,7 +303,11 @@
   },
   {
     "key": "builtin:close_project",
-    "legacy_type": "CloseProjectAchievement",
+    "type": "CloseProjectAchievement",
+    "category": "project",
+    "tier": "silver",
+    "points": 15,
+    "tags": ["teamwork"],
     "event": "project.closed",
     "condition": {
       "always": true
@@ -239,7 +315,11 @@
   },
   {
     "key": "builtin:it_must_be_kidding",
-    "legacy_type": "ItMustBeKiddingAchievement",
+    "type": "ItMustBeKiddingAchievement",
+    "category": "project",
+    "tier": "gold",
+    "points": 20,
+    "tags": ["fun"],
     "event": "project.reopened",
     "condition": {
       "always": true
@@ -247,7 +327,11 @@
   },
   {
     "key": "builtin:team_player",
-    "legacy_type": "TeamPlayerAchievement",
+    "type": "TeamPlayerAchievement",
+    "category": "social",
+    "tier": "gold",
+    "points": 20,
+    "tags": ["teamwork"],
     "event": "member.created",
     "condition": {
       "aggregate": "active_memberships",

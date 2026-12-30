@@ -60,33 +60,31 @@ event; background evaluation has a defensive per-event cap.
   Re-enabling does not replay events from the disabled interval. Prior earned awards and
   accrued progress are retained. Rule-row locking serializes administrative changes vs.
   evaluation; the transaction that acquires the lock first defines the ordering.
-- An award is uniquely identified by (user, custom rule), separate from legacy class-based
-  records. For targets greater than one, receipt identifiers (rule, user, event UUID) are
+- An award is uniquely identified by (user, custom rule), separate from the built-in and
+  plugin types. For targets greater than one, receipt identifiers (rule, user, event UUID) are
   stored transactionally only until the target is reached. No event payload or durable
   event history is stored. Receipt and award commit together. A failed rule is logged with
   its ID and exception class, without payload, and does not roll back the source action.
 - Rules are not retroactive. An old v1.1 queued packet still receives the existing built-in
   seed-rule evaluation, but lacks the schema version and event UUID required by custom rules. Configure
   a durable ActiveJob adapter for production; enqueue outages can miss awards as in v1.1.
-- REST continues to expose existing keys for all legacy awards. Custom awards use stable
+- REST continues to expose existing keys for all other awards. Custom awards use stable
   `type: "CustomRule:<id>"` and `name: "custom_rule_<id>"` plus the custom display text,
-  not internal rule expressions. For subscribers to `achievement_unlocked`, custom records
-  include `achievement_definition` alongside the existing compatibility fields.
-- Existing programmatic class registrations and explicit legacy checks remain supported in
-  v1.x. New administrative conditions do not create Ruby classes. v1.3 migrates built-ins
-  into the same engine; v1.4 completes same-page notifications and migration preparation;
-  v2.0 retires the legacy subclass/patch and synchronous condition paths.
+  not internal rule expressions. Subscribers to `achievement_unlocked` receive the rule as
+  `achievement_definition`.
+- No condition creates a Ruby class. Since v2.0 the rule engine is the only way to award; see the
+  [migration guide](V2_MIGRATION.md) for plugins that used the 1.x interface.
 
 Back up the database and apply the ordinary plugin migration before deploying v1.2 or later. Stop
 and drain workers during a coordinated upgrade. Do not downgrade by dropping the new tables
 if custom rules or awards are in use; that is data loss. Disabling a rule hides future
 locked entries while leaving previously unlocked history visible.
 
-## Built-in identity bridge (v1.3–v2.0)
+## Built-in achievements
 
 v1.3 ships a versioned, code-owned [JSON seed manifest](../config/builtin_achievement_rules.json)
 for all 21 built-ins, evaluated by the same RuleExpression interpreter. The seed IDs map
-explicitly and one-to-one to legacy STI names (and the same setting/progress keys); no
+explicitly and one-to-one to the types stored since v1.0 (and the same setting/progress keys); no
 duplicated custom-rule row or numeric ID is allocated. Existing REST types, names, history
 and points are unchanged. The v1.1 unversioned and v1.2 schema 2 packets select the legacy
 JSON expression where necessary. Schema 3 packets use the raw typed snapshot comparisons
@@ -101,9 +99,7 @@ trusted, and older priority flags are not interpreted as the new criterion.
 The built-in milestone awards still allow a later qualifying event to award a
 missing milestone once. v1.4 retains schema 4.
 
-See [Built-in rules](BUILTIN_RULES.md) for the mapping, supported packet versions, and v2.0
-migration boundary. Existing programmatic registrations, awards, progress and subscribers
-remain supported throughout 1.x.
+See [Built-in achievements](BUILTIN_RULES.md) for the mapping and supported packet versions.
 
 ### Schema 5 (v1.6)
 

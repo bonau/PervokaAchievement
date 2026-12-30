@@ -17,8 +17,8 @@ RSpec.describe AchievementNotificationsController, type: :controller do
   after { User.current = nil }
 
   it 'claims only the signed-in permitted user and returns no-store localized text' do
-    ours = FirstLoveAchievement.create!(user: user)
-    theirs = FirstLoveAchievement.create!(user: other)
+    ours = Achievement.create!(type: 'FirstLoveAchievement', user: user)
+    theirs = Achievement.create!(type: 'FirstLoveAchievement', user: other)
     post :claim, params: { expected_user_id: user.id, user_id: other.id }
     expect(response).to have_http_status(:ok)
     expect(response.headers['Cache-Control']).to include('no-store')
@@ -37,14 +37,14 @@ RSpec.describe AchievementNotificationsController, type: :controller do
   end
 
   it 'does not allow an older tab or a forged expected recipient to claim' do
-    award = FirstLoveAchievement.create!(user: user)
+    award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
     post :claim, params: { expected_user_id: other.id }
     expect(response).to have_http_status(:forbidden)
     expect(award.reload.notification_claim_token).to be_nil
   end
 
   it 'cannot acknowledge a different user claim even with the same token' do
-    award = FirstLoveAchievement.create!(user: other)
+    award = Achievement.create!(type: 'FirstLoveAchievement', user: other)
     claim = PervokaAchievement::NotificationClaims.claim(other)
     expect(claim[:notifications].map { |item| item[:id] }).to include(award.id)
     post :acknowledge, params: { expected_user_id: user.id, token: claim[:token] }
@@ -53,7 +53,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
   end
 
   it 'checks the permission for every claim and acknowledgement' do
-    award = FirstLoveAchievement.create!(user: user)
+    award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
     claim = PervokaAchievement::NotificationClaims.claim(user)
     Role.all.each { |role| role.remove_permission!(:view_achievements) }
     post :claim, params: { expected_user_id: user.id }
@@ -75,7 +75,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
   it 'rejects an actual session POST without a CSRF token when protection is enabled' do
     previous = described_class.allow_forgery_protection
     described_class.allow_forgery_protection = true
-    award = FirstLoveAchievement.create!(user: user)
+    award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
     post :claim, params: { expected_user_id: user.id }
     # A rejected background POST renders 422 without changing the session.
     expect(response).to have_http_status(422)
@@ -113,7 +113,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     end
 
     it 'rejects a stale claim without mutating session, cookies or awards' do
-      award = FirstLoveAchievement.create!(user: user)
+      award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
       expect_session_unchanged do
         post :claim, params: { expected_user_id: user.id }
       end
@@ -122,7 +122,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     end
 
     it 'rejects a stale acknowledgement without mutating session, cookies or the lease' do
-      award = FirstLoveAchievement.create!(user: user)
+      award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
       claim = PervokaAchievement::NotificationClaims.claim(user)
       claimed_at = award.reload.notification_claimed_at
       expect_session_unchanged do
@@ -151,7 +151,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
     previous = Setting.rest_api_enabled
     Setting.rest_api_enabled = '1'
     token = Token.create!(user: user, action: 'api')
-    award = FirstLoveAchievement.create!(user: user)
+    award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
     post :claim, params: { expected_user_id: user.id, key: token.value }, format: :json
     expect(response).to have_http_status(:unauthorized)
     expect(award.reload.notification_claim_token).to be_nil
@@ -178,7 +178,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
       token = session_token
       baseline = 3.minutes.ago.change(usec: 0)
       token.update_columns(created_on: baseline, updated_on: baseline)
-      award = FirstLoveAchievement.create!(user: user)
+      award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
 
       [0, 4, 12, 25].each do |minutes|
         travel_to(baseline + minutes.minutes + 2.minutes) do
@@ -200,7 +200,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
       token = session_token
       baseline = 30.minutes.ago.change(usec: 0)
       token.update_columns(created_on: baseline, updated_on: baseline)
-      award = FirstLoveAchievement.create!(user: user)
+      award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
       claim = PervokaAchievement::NotificationClaims.claim(user)
       expect(controller).not_to receive(:try_to_autologin)
       travel_to(baseline + 30.minutes) do
@@ -260,7 +260,7 @@ RSpec.describe AchievementNotificationsController, type: :controller do
 
     it 'stops claims when polling is disabled without blocking acknowledgements of page-load notifications' do
       allow(Setting).to receive(:plugin_pervoka_achievement).and_return('notification_poll_interval' => '0')
-      award = FirstLoveAchievement.create!(user: user)
+      award = Achievement.create!(type: 'FirstLoveAchievement', user: user)
       post :claim, params: { expected_user_id: user.id }
       expect(response).to have_http_status(:forbidden)
       expect(award.reload.notification_claim_token).to be_nil

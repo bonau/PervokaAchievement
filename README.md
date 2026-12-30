@@ -87,91 +87,38 @@ may require explicit configuration if you previously used remote access.
 
 ## Creating a New Achievement
 
-**Preferred since v1.2:** create a bounded JSON rule in Administration → Custom
-achievements. See [custom rules](docs/CUSTOM_RULES.md) for examples and
-[the v2.0 migration guide](docs/V2_MIGRATION.md) for retiring legacy plugin
-integrations. No new subclass or model patch is needed.
-
-The following is the deprecated 1.x compatibility path only; do not use it for
-new achievements. Create a model in `app/models/`:
-
-```ruby
-# app/models/first_love_achievement.rb
-class FirstLoveAchievement < Achievement
-  def self.category = :issue
-  def self.points = 10
-  def self.tier = :bronze
-  def self.tags = [:milestone]
-
-  def self.check_conditions_for(user)
-    return unless user.is_a?(User)
-    super(user) { |u| Issue.where(assigned_to_id: [u.id] + u.group_ids).exists? }
-  end
-end
-```
-
-Add a patch to trigger it:
-
-```ruby
-# lib/pervoka_achievement/patches/issue_patch.rb
-module PervokaAchievement
-  module Patches
-    module IssuePatch
-      extend ActiveSupport::Concern
-
-      prepended do
-        after_save :check_achievement
-      end
-
-      def check_achievement
-        return unless saved_change_to_assigned_to_id?
-        FirstLoveAchievement.check_conditions_for(assigned_to)
-      end
-    end
-  end
-end
-```
-
-Register the patch in `init.rb`:
-
-```ruby
-Issue.prepend PervokaAchievement::Patches::IssuePatch unless Issue < PervokaAchievement::Patches::IssuePatch
-```
-
-Add locale strings in `config/locales/en.yml`:
-
-```yaml
-en:
-  achievement:
-    first_love_achievement:
-      title: First Love
-      description: Assigned to at least one issue
-      quote: First time's always painful.
-```
+Create a rule in **Administration → Achievement Settings → Custom achievements**. It needs no
+code: choose an event and a condition. See [custom rules](docs/CUSTOM_RULES.md) for examples.
 
 ## Plugin API
 
-Other Redmine plugins can integrate with the achievement system. Class-based registration, explicit synchronous award conditions and progress calls are legacy 1.x compatibility paths; see [migration guide](docs/V2_MIGRATION.md).
+Other Redmine plugins define achievements as data and report events. Awards are made in the
+background, after the change of the user has been committed.
 
 ```ruby
-# Register an achievement
-PervokaAchievement::Api.register_achievement :first_merge_request,
+# In init.rb, after Redmine::Plugin.register
+PervokaAchievement::Api.define_event 'my_plugin.review.completed', fields: { 'lines' => 'number' }
+PervokaAchievement::Api.define_achievement 'my_plugin:careful_reviewer',
+  event: 'my_plugin.review.completed', condition: { 'field' => 'lines', 'op' => 'gte', 'value' => 100 },
   category: :social, tier: :silver, points: 15
 
-# Award it
-PervokaAchievement::Api.award(:first_merge_request, user)
+# Where it happens
+PervokaAchievement::Api.emit 'my_plugin.review.completed', user: user, subject_id: review.id, facts: { 'lines' => 120 }
 
-# Subscribe to events
+# Subscribe to awards
 PervokaAchievement::Api.on(:achievement_unlocked) do |payload|
-  Rails.logger.info "#{payload[:user].login} unlocked #{payload[:achievement_class].name}"
+  Rails.logger.info "#{payload[:user].login} unlocked #{payload[:achievement_key]}"
 end
 ```
 
-See [docs/API.md](docs/API.md) for full API documentation.
+See [docs/API.md](docs/API.md) for the full documentation. v2.0 removed the 1.x interface
+(achievement classes, `register_achievement`, `award`, `increment_progress`). Read the
+[migration guide](docs/V2_MIGRATION.md) **before** you upgrade a Redmine with such plugins: it does
+not start until they are migrated or disabled.
 
 ## Roadmap
 
-See [docs/roadmap.md](docs/roadmap.md) for the post-v1.0 direction. Completed v0.2–v1.0 milestones are in [CHANGELOG.md](CHANGELOG.md).
+See [docs/roadmap.md](docs/roadmap.md) for the way from v1.0 to v2.0. Completed milestones are in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
@@ -179,7 +126,7 @@ MIT
 
 ### Custom rules (v1.2)
 
-Administrators can create achievement conditions from committed events using the structured rule editor. See [Custom rules and migration](docs/CUSTOM_RULES.md) and the [v2.0 roadmap](docs/roadmap.md). Existing class-based integrations remain compatible in v1.x.
+Administrators can create achievement conditions from committed events using the structured rule editor. See [Custom rules](docs/CUSTOM_RULES.md).
 
 ### Achievement viewing and event semantics (v1.3.1)
 

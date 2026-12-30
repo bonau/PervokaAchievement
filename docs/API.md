@@ -2,11 +2,13 @@
 
 ## Stability Guarantee
 
-Starting with **v1.0**, this API follows [Semantic Versioning](https://semver.org/):
+This API follows [Semantic Versioning](https://semver.org/). v2.0 removed the 1.x class and
+direct award interface; the [migration guide](V2_MIGRATION.md) lists every change. The REST API
+and the interface below are the same as in v1.6.
 
 - **Public API surface**: All REST endpoints and the `PervokaAchievement::Api` module documented below.
-- **Patch releases** (1.0.x): Bug fixes only. No API changes.
-- **Minor releases** (1.x.0): New endpoints or options may be added. Existing endpoints and method signatures remain backwards-compatible.
+- **Patch releases** (2.0.x): Bug fixes only. No API changes.
+- **Minor releases** (2.x.0): New endpoints or options may be added. Existing endpoints and method signatures remain backwards-compatible.
 - **Major releases** (x.0.0): Breaking changes to endpoints or method signatures.
 
 **What is NOT part of the public API** (may change without notice):
@@ -99,12 +101,10 @@ users' access to the detailed profile.
 ## Plugin API
 
 The Plugin API allows other Redmine plugins to integrate with the achievement system
-without modifying PervokaAchievement's source code. Dynamic class registration and
-explicit synchronous award/progress paths are deprecated but still function throughout
-1.x. New integrations should use the class-free interface below. See the
-[v2.0 migration guide](V2_MIGRATION.md) for moving an existing achievement.
+without modifying PervokaAchievement's source code. Achievements are data, never classes. See the
+[migration guide](V2_MIGRATION.md) for moving an achievement of a 1.x plugin.
 
-### Class-free definitions (v1.5)
+### Defining achievements
 
 ```ruby
 # In your plugin's init.rb, after Redmine::Plugin.register:
@@ -140,11 +140,10 @@ key is permanent. Text comes from your plugin's locale files under
 
 **Errors.** An invalid definition raises `ArgumentError` at startup. Repeating an identical
 definition returns the existing one; a different definition of the same name is an error. Both
-define methods return a frozen descriptor, not a class. `Api.definition(key)` finds it later.
-`registered?` and `registered_keys` still describe only the 1.x registry.
+define methods return a frozen descriptor. `Api.definition(key)` finds it later.
 
 **What `emit` returns.** Ordinary validation and delivery failures return false without raising.
-A transient database failure inside an open transaction is re-raised so its owner can roll back or retry the complete transaction. InnoDB can roll back the entire transaction even when an observer was inside a savepoint; never rescue that error merely to continue saving in the same transaction. After-commit diagnostic failures do not fail the already committed request.
+A transient database failure inside an open transaction is re-raised so its owner can roll back or retry the complete transaction. InnoDB can roll back the entire transaction even when an observer was inside a savepoint; never rescue that error merely to continue saving in the same transaction. If a diagnostic subscriber does hide such an error, `emit` raises `ActiveRecord::Deadlocked` itself. After-commit diagnostic failures do not fail the already committed request.
 
 - `true`: the event is valid and accepted for delivery after the outermost commit. Without an
   open transaction, it is already in the queue. It does not mean that an award was made.
@@ -186,41 +185,14 @@ grows: there is no correction or reversal.
 | `delivery_failed` | The worker could not evaluate the achievement or store the result |
 | `invalid_contribution` | `increment_field` was not an integer from 1 to 1,000,000 |
 | `identity_unbound` | `replaces` is set but the type was not adopted |
-| `legacy_class_present` | A registered class still owns the type |
 
 **Limits.** 32 fields per event; 50 events and 200 achievements per plugin; 50 plugin
 achievements per event.
 
-### 1.x: classes and direct awards (deprecated)
+### Asking about awards
 
-### Registering an Achievement
-
-```ruby
-# In your plugin's init.rb:
-PervokaAchievement::Api.register_achievement :first_merge_request,
-  category:     :social,     # one of :issue, :project, :wiki, :social, :general
-  tier:         :silver,     # one of :bronze, :silver, :gold
-  points:       15,
-  tags:         [:milestone],
-  target_count: nil          # nil = single-stage, integer = progress-based
-```
-
-### Awarding an Achievement
-
-```ruby
-# Award a single-stage achievement:
-PervokaAchievement::Api.award(:first_merge_request, user)
-
-# Increment a progress-based achievement:
-PervokaAchievement::Api.increment_progress(:code_reviewer, user)
-```
-
-### Querying Registered Achievements
-
-```ruby
-PervokaAchievement::Api.registered?(:first_merge_request)  # => true
-PervokaAchievement::Api.registered_keys                     # => [:first_merge_request]
-```
+`user.awarded?(identity)` accepts a type (`'FirstLoveAchievement'`, `'my_plugin:code_reviewer'`),
+a definition or a custom rule.
 
 ---
 
@@ -231,12 +203,12 @@ Subscribe to achievement system events:
 ```ruby
 PervokaAchievement::Api.on(:achievement_unlocked) do |payload|
   # payload keys:
-  #   :user              - the User who unlocked the achievement
-  #   :achievement       - the Achievement record
-  #   :achievement_class - the achievement class (e.g. FirstLoveAchievement)
-  #   :achievement_key   - stable identity (v1.5): definition key, type name or CustomRule:<id>
+  #   :user                   - the User who unlocked the achievement
+  #   :achievement            - the Achievement record
+  #   :achievement_key        - stable identity: definition key, built-in type or CustomRule:<id>
+  #   :achievement_definition - name, category, tier, points and tags as data
 
-  Rails.logger.info "#{payload[:user].login} unlocked #{payload[:achievement_class].name}"
+  Rails.logger.info "#{payload[:user].login} unlocked #{payload[:achievement_key]}"
 end
 ```
 
@@ -244,10 +216,7 @@ end
 
 | Event | Fired when | Payload keys |
 |-------|-----------|-------------|
-| `:achievement_unlocked` | Any achievement is awarded | `user`, `achievement`, `achievement_class`, `achievement_key`; also `achievement_definition` for custom rules and class-free definitions |
-
-For custom rules and class-free definitions `achievement_class` is the base `Achievement`.
-Compare `achievement_key` instead of a class; it keeps working in v2.0.
+| `:achievement_unlocked` | Any achievement is awarded | `user`, `achievement`, `achievement_key`, `achievement_definition` |
 
 Events are emitted after the award transaction commits. Subscriber failures are caught and logged; they do not roll back the already committed award. Delivery is best-effort, not a durable exactly-once event stream.
 

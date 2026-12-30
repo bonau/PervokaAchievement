@@ -19,10 +19,10 @@ RSpec.describe AchievementsController, type: :controller do
       expect(response).to have_http_status(:success)
     end
 
-    it 'assigns @all_achievement_classes' do
+    it 'assigns @all_definitions' do
       get :index
-      expect(assigns(:all_achievement_classes)).to be_a(Array)
-      expect(assigns(:all_achievement_classes)).to include(FirstLoveAchievement)
+      expect(assigns(:all_definitions)).to be_a(Array)
+      expect(assigns(:all_definitions)).to include(Achievement.definition_for_type('FirstLoveAchievement'))
     end
 
     it 'assigns @user_achievements' do
@@ -30,42 +30,42 @@ RSpec.describe AchievementsController, type: :controller do
       expect(assigns(:user_achievements)).not_to be_nil
     end
 
-    it 'assigns @unlocked_achievement_classes' do
-      FirstLoveAchievement.create(user: user)
+    it 'assigns @unlocked_definitions' do
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
 
       get :index
-      expect(assigns(:unlocked_achievement_classes)).to be_a(Array)
+      expect(assigns(:unlocked_definitions)).to be_a(Array)
     end
 
-    it 'assigns @unlockable_achievement_classes' do
+    it 'assigns @unlockable_definitions' do
       get :index
-      expect(assigns(:unlockable_achievement_classes)).to be_a(Array)
+      expect(assigns(:unlockable_definitions)).to be_a(Array)
     end
 
     it 'separates unlocked and unlockable as mutually exclusive' do
-      FirstLoveAchievement.create(user: user)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
 
       get :index
-      unlocked  = assigns(:unlocked_achievement_classes)
-      unlockable = assigns(:unlockable_achievement_classes)
+      unlocked  = assigns(:unlocked_definitions)
+      unlockable = assigns(:unlockable_definitions)
 
       expect(unlocked & unlockable).to be_empty
     end
 
     it 'covers all registered achievements between unlocked and unlockable' do
       get :index
-      all        = assigns(:all_achievement_classes)
-      unlocked   = assigns(:unlocked_achievement_classes)
-      unlockable = assigns(:unlockable_achievement_classes)
+      all        = assigns(:all_definitions)
+      unlocked   = assigns(:unlocked_definitions)
+      unlockable = assigns(:unlockable_definitions)
 
       expect((unlocked + unlockable).sort_by(&:name)).to eq all.sort_by(&:name)
     end
 
     it 'includes an awarded achievement in unlocked list' do
-      FirstLoveAchievement.create(user: user)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
 
       get :index
-      expect(assigns(:unlocked_achievement_classes)).to include(FirstLoveAchievement)
+      expect(assigns(:unlocked_definitions)).to include(Achievement.definition_for_type('FirstLoveAchievement'))
     end
 
     it 'assigns @achievements_by_category' do
@@ -87,8 +87,8 @@ RSpec.describe AchievementsController, type: :controller do
     it 'includes all registered achievements across categories' do
       get :index
       by_cat = assigns(:achievements_by_category)
-      all_in_categories = by_cat.values.flat_map { |h| h[:unlocked].map(&:class) + h[:unlockable] }.uniq
-      expect(all_in_categories.sort_by(&:name)).to eq assigns(:all_achievement_classes).sort_by(&:name)
+      all_in_categories = by_cat.values.flat_map { |h| h[:unlocked].map(&:definition) + h[:unlockable] }.uniq
+      expect(all_in_categories.sort_by(&:name)).to eq assigns(:all_definitions).sort_by(&:name)
     end
 
     context 'when an achievement is disabled' do
@@ -98,16 +98,16 @@ RSpec.describe AchievementsController, type: :controller do
 
       after { AchievementSetting.delete_all }
 
-      it 'excludes disabled achievement from @all_achievement_classes' do
+      it 'excludes disabled achievement from @all_definitions' do
         get :index
-        expect(assigns(:all_achievement_classes)).not_to include(FirstLoveAchievement)
+        expect(assigns(:all_definitions)).not_to include(Achievement.definition_for_type('FirstLoveAchievement'))
       end
 
       it 'excludes disabled achievement from @achievements_by_category' do
         get :index
         by_cat = assigns(:achievements_by_category)
-        all_classes = by_cat.values.flat_map { |h| h[:unlocked].map(&:class) + h[:unlockable] }
-        expect(all_classes).not_to include(FirstLoveAchievement)
+        all_classes = by_cat.values.flat_map { |h| h[:unlocked].map(&:definition) + h[:unlockable] }
+        expect(all_classes).not_to include(Achievement.definition_for_type('FirstLoveAchievement'))
       end
     end
 
@@ -213,12 +213,12 @@ RSpec.describe AchievementsController, type: :controller do
     end
 
     it 'includes users with achievements sorted by score descending' do
-      FirstLoveAchievement.create(user: user)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
       get :leaderboard
       leaderboard = assigns(:leaderboard)
       expect(leaderboard).not_to be_empty
       expect(leaderboard.first[:user]).to eq user
-      expect(leaderboard.first[:score]).to eq FirstLoveAchievement.effective_points
+      expect(leaderboard.first[:score]).to eq Achievement.definition_for_type('FirstLoveAchievement').effective_points
       expect(leaderboard.first[:count]).to eq 1
     end
 
@@ -231,8 +231,8 @@ RSpec.describe AchievementsController, type: :controller do
 
     it 'lists visible award holders even when their detailed profiles are private' do
       other_user = User.find(3)
-      FirstLoveAchievement.create!(user: user)
-      FirstLoveAchievement.create!(user: other_user)
+      Achievement.create!(type: 'FirstLoveAchievement', user: user)
+      Achievement.create!(type: 'FirstLoveAchievement', user: other_user)
       get :leaderboard
       expect(assigns(:leaderboard).map { |entry| entry[:user] }).to include(user)
       expect(assigns(:leaderboard).map { |entry| entry[:user] }).to include(other_user)
@@ -242,7 +242,7 @@ RSpec.describe AchievementsController, type: :controller do
       Role.update_all(users_visibility: 'members_of_visible_projects')
       hidden = User.create!(login: 'synthetic-outside-project', firstname: 'Outside', lastname: 'Fixture',
         mail: 'outside-fixture@example.test', status: User::STATUS_ACTIVE)
-      FirstLoveAchievement.create!(user: hidden)
+      Achievement.create!(type: 'FirstLoveAchievement', user: hidden)
       AchievementUserSetting.create!(user: hidden, public_profile: true)
       get :leaderboard
       expect(assigns(:leaderboard).map { |entry| entry[:user] }).not_to include(hidden)
@@ -253,9 +253,9 @@ RSpec.describe AchievementsController, type: :controller do
       Achievement.where(user_id: [user.id, other_user.id]).delete_all
 
       # Give user more points than other_user
-      FirstLoveAchievement.create(user: user)
-      CreateFirstIssueAchievement.create(user: user)
-      FirstLoveAchievement.create(user: other_user)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
+      Achievement.create(type: 'CreateFirstIssueAchievement', user: user)
+      Achievement.create(type: 'FirstLoveAchievement', user: other_user)
       AchievementUserSetting.create!(user: other_user, public_profile: true)
 
       get :leaderboard
@@ -313,7 +313,7 @@ RSpec.describe AchievementsController, type: :controller do
     end
 
     it 'includes unlocked achievements with timestamps' do
-      FirstLoveAchievement.create(user: user)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
       get :index, params: api_params, format: :json
       json = JSON.parse(response.body)
       unlocked = json['unlocked']
@@ -363,19 +363,19 @@ RSpec.describe AchievementsController, type: :controller do
     let(:api_params) { { key: @token.value } }
 
     it 'includes visible private-profile users in JSON' do
-      FirstLoveAchievement.create!(user: user)
-      FirstLoveAchievement.create!(user: User.find(3))
+      Achievement.create!(type: 'FirstLoveAchievement', user: user)
+      Achievement.create!(type: 'FirstLoveAchievement', user: User.find(3))
       get :leaderboard, params: api_params, format: :json
       ids = JSON.parse(response.body).fetch('leaderboard').map { |entry| entry.fetch('user').fetch('id') }
       expect(ids).to include(user.id, 3)
     end
 
     it 'excludes an opted-in user outside Redmine visibility in JSON' do
-      FirstLoveAchievement.create!(user: user)
+      Achievement.create!(type: 'FirstLoveAchievement', user: user)
       Role.update_all(users_visibility: 'members_of_visible_projects')
       hidden = User.create!(login: 'synthetic-json-outside', firstname: 'Outside', lastname: 'Fixture',
         mail: 'json-outside@example.test', status: User::STATUS_ACTIVE)
-      FirstLoveAchievement.create!(user: hidden)
+      Achievement.create!(type: 'FirstLoveAchievement', user: hidden)
       AchievementUserSetting.create!(user: hidden, public_profile: true)
       get :leaderboard, params: api_params, format: :json
       ids = JSON.parse(response.body).fetch('leaderboard').map { |entry| entry.fetch('user').fetch('id') }
@@ -383,7 +383,7 @@ RSpec.describe AchievementsController, type: :controller do
     end
 
     it 'returns JSON leaderboard with ranks' do
-      FirstLoveAchievement.create(user: user)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
       get :leaderboard, params: api_params, format: :json
       expect(response).to have_http_status(:success)
       json = JSON.parse(response.body)

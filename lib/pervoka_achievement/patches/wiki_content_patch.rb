@@ -7,11 +7,6 @@ module PervokaAchievement
         after_save :publish_wiki_achievement_event
       end
 
-      # Keep the legacy synchronous entry point for external callers.
-      def check_achievement
-        WikiEditorAchievement.check_conditions_for(self)
-      end
-
       private
 
       def publish_wiki_achievement_event

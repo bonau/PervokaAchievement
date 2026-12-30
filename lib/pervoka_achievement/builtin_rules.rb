@@ -1,33 +1,77 @@
 require 'json'
 
 module PervokaAchievement
-  # Immutable, versioned seed definitions. The legacy type is an explicit,
-  # code-owned identity bridge for the existing STI/REST/setting/progress keys.
-  # It is never provided by an administrator, event, or rule expression.
+  # The built-in achievements: immutable data shipped with the plugin. Their
+  # `type` is the identity that awards, settings, progress, REST and locale
+  # keys have used since v1.0. It is a plain string, never the name of a class.
   module BuiltinRules
-    Seed = Struct.new(:key, :legacy_type, :event_name, :condition_json, :legacy_condition_json, keyword_init: true) do
+    class Definition
+      include DataDefinition
+
+      ATTRIBUTES = [:rule_key, :type, :category, :tier, :points, :tags, :event_name,
+                    :condition_json, :legacy_condition_json].freeze
+      attr_reader(*ATTRIBUTES)
+
+      # The public identity stays the type. `rule_key` ("builtin:...") names the
+      # rule in the manifest, the documentation and the log only.
+      alias name type
+      alias key type
+      alias stored_type type
+
+      def initialize(entry)
+        condition = entry.fetch('condition')
+        @rule_key = entry.fetch('key').freeze
+        @type = entry.fetch('type').freeze
+        @category = entry.fetch('category').to_sym
+        @tier = entry.fetch('tier').to_sym
+        @points = entry.fetch('points')
+        @tags = entry.fetch('tags').map(&:to_sym).freeze
+        @event_name = entry.fetch('event').freeze
+        @condition_json = JSON.generate(condition).freeze
+        @legacy_condition_json = JSON.generate(entry.fetch('legacy_condition', condition)).freeze
+        freeze
+      end
+
       def expression(legacy: false)
         RuleExpression.new(event_name, legacy ? legacy_condition_json : condition_json)
+      end
+
+      def target_count
+        nil
+      end
+
+      def parameter_name
+        type.underscore
+      end
+
+      def icon_name
+        parameter_name.chomp('_achievement')
+      end
+
+      def external?
+        false
       end
     end
 
     manifest = JSON.parse(File.read(File.expand_path('../../config/builtin_achievement_rules.json', __dir__)))
     SEEDS = manifest.map do |entry|
-      seed = Seed.new(key: entry.fetch('key').freeze,
-                      legacy_type: entry.fetch('legacy_type').freeze,
-                      event_name: entry.fetch('event').freeze,
-                      condition_json: JSON.generate(entry.fetch('condition')).freeze,
-                      legacy_condition_json: JSON.generate(entry.fetch('legacy_condition', entry.fetch('condition'))).freeze)
-      seed.expression # Reject unsupported seeds at load, not on the first user event.
-      seed.expression(legacy: true)
-      seed.freeze
+      Definition.new(entry).tap do |seed|
+        seed.expression # Reject unsupported seeds at load, not on the first user event.
+        seed.expression(legacy: true)
+      end
     end.freeze
-    raise 'Duplicate builtin seed identity' unless SEEDS.map(&:key).uniq.size == SEEDS.size &&
-                                                  SEEDS.map(&:legacy_type).uniq.size == SEEDS.size
+    raise 'Duplicate builtin seed identity' unless SEEDS.map(&:rule_key).uniq.size == SEEDS.size &&
+                                                  SEEDS.map { |seed| seed.type.downcase }.uniq.size == SEEDS.size
 
     BY_EVENT = SEEDS.group_by(&:event_name).transform_values(&:freeze).freeze
-    BY_TYPE = SEEDS.to_h { |seed| [seed.legacy_type, seed] }.freeze
+    BY_TYPE = SEEDS.to_h { |seed| [seed.type, seed] }.freeze
+    # The order in which pages and REST have always listed them.
+    ORDERED = SEEDS.sort_by(&:type).freeze
     EMPTY = [].freeze
+
+    def self.definitions
+      ORDERED
+    end
 
     def self.for_event(event)
       BY_EVENT.fetch(event, EMPTY)
@@ -38,15 +82,12 @@ module PervokaAchievement
     end
 
     # Called only with a trusted seed and the actor's row already locked.
-    # Project back to the existing record type; do not create another identity
-    # or copy/rewrite settings, progress, earned timestamps or notified_at.
     def self.award(seed, actor)
-      return unless BY_TYPE[seed.legacy_type].equal?(seed)
-      setting = AchievementSetting.find_by(achievement_type: seed.legacy_type)
-      return if setting && !setting.enabled?
-      return if Achievement.exists?(user_id: actor.id, type: seed.legacy_type)
+      return unless BY_TYPE[seed.type].equal?(seed)
+      return unless AchievementSetting.enabled?(seed)
+      return if Achievement.exists?(user_id: actor.id, type: seed.type)
 
-      Achievement.create!(user: actor, type: seed.legacy_type)
+      Achievement.create!(user: actor, type: seed.type)
     end
   end
 end

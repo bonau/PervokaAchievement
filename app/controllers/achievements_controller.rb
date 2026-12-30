@@ -72,41 +72,40 @@ class AchievementsController < ApplicationController
   end
 
   def load_achievements_for(user)
-    @all_achievement_classes = (Achievement.registered_achievements +
-      PervokaAchievement::PluginDefinitions.active).select { |a| AchievementSetting.enabled?(a) }
-    @all_achievement_classes += CustomAchievementRule.enabled.order(:id).to_a
+    @all_definitions = Achievement.available_definitions.select { |a| AchievementSetting.enabled?(a) }
+    @all_definitions += CustomAchievementRule.enabled.order(:id).to_a
     @user_achievements = user.achievements.includes(:custom_achievement_rule)
-    @unlocked_achievement_classes = @user_achievements.map(&:definition).uniq
-    @unlockable_achievement_classes = @all_achievement_classes - @unlocked_achievement_classes
+    @unlocked_definitions = @user_achievements.map(&:definition).uniq
+    @unlockable_definitions = @all_definitions - @unlocked_definitions
 
     @achievements_by_category = Achievement.categories.each_with_object({}) do |cat, hash|
       unlocked = @user_achievements.select { |a| Achievement.category_for(a) == cat }
-      unlockable = @unlockable_achievement_classes.select { |a| Achievement.category_for(a) == cat }
+      unlockable = @unlockable_definitions.select { |a| Achievement.category_for(a) == cat }
       hash[cat] = { unlocked: unlocked, unlockable: unlockable } if unlocked.any? || unlockable.any?
     end
 
     @progresses = AchievementProgress.where(user_id: user.id).index_by(&:achievement_type)
-    @progresses.merge!(CustomAchievementReceipt.progresses_for(user, @unlockable_achievement_classes))
+    @progresses.merge!(CustomAchievementReceipt.progresses_for(user, @unlockable_definitions))
   end
 
-  def achievement_class_json(klass)
+  def definition_json(definition)
     result = {
-      type: klass.name,
-      name: klass.parameter_name,
-      category: klass.category,
-      tier: klass.tier,
-      points: klass.effective_points,
-      tags: klass.tags,
-      target_count: klass.target_count,
+      type: definition.name,
+      name: definition.parameter_name,
+      category: definition.category,
+      tier: definition.tier,
+      points: definition.effective_points,
+      tags: definition.tags,
+      target_count: definition.target_count,
     }
-    if klass.is_a?(CustomAchievementRule)
-      result.merge!(title: klass.display_text(:title), description: klass.display_text(:description), quote: klass.display_text(:quote))
+    if definition.is_a?(CustomAchievementRule)
+      result.merge!(title: definition.display_text(:title), description: definition.display_text(:description), quote: definition.display_text(:quote))
     end
     result
   end
 
   def achievement_json(achievement)
-    achievement_class_json(achievement.definition).merge(
+    definition_json(achievement.definition).merge(
       id: achievement.id,
       unlocked_at: achievement.created_at&.iso8601,
     )
@@ -117,9 +116,9 @@ class AchievementsController < ApplicationController
       user: { id: user.id, login: user.login, name: user.name },
       total_score: user.achievement_score,
       unlocked: @user_achievements.map { |a| achievement_json(a) },
-      locked: @unlockable_achievement_classes.map { |klass|
-        progress = @progresses[klass.name]
-        achievement_class_json(klass).merge(
+      locked: @unlockable_definitions.map { |definition|
+        progress = @progresses[definition.name]
+        definition_json(definition).merge(
           progress: progress ? { current: progress.current_count, target: progress.target_count, percentage: progress.percentage } : nil,
         )
       },

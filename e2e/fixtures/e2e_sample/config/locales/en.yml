@@ -4,7 +4,3 @@ en:
       title: "Careful Reviewer"
       description: "Complete ten reviews"
       quote: "Two eyes are better than one"
-    e2e_current_helper_achievement:
-      title: "Current Helper"
-      description: "Still handled by its 1.x class"
-      quote: "Lending a hand"

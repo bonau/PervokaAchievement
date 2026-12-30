@@ -273,11 +273,10 @@ RSpec.describe 'Achievement Unlock Flow' do
     take_screenshot('07_admin_achievements')
     puts "    Admin settings page lists all achievements"
 
-    # Definitions of another plugin: one active, two inactive for each reason.
+    # Definitions of another plugin: one active, one inactive.
     within('#inactive-achievement-definitions') do
-      expect(page).to have_css('li', count: 2)
+      expect(page).to have_css('li', count: 1)
       expect(page).to have_css('li', text: "e2e_sample:former_reviewer: waiting for its plugin's database migration")
-      expect(page).to have_css('li', text: 'e2e_sample:current_helper: its previous class is still registered')
     end
     expect(page).to have_no_css('#inactive-achievement-definitions', text: 'careful_reviewer')
     contrast = page.evaluate_script(<<~JS)
@@ -297,7 +296,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     active_row = find('table.list tbody tr', text: 'Careful Reviewer')
     expect(active_row).to have_css('.tier_silver')
     expect(active_row).to have_css('input[type="checkbox"]:checked')
-    expect(page).to have_css('table.list tbody tr', text: 'Current Helper', count: 1)
+    expect(all('table.list tbody tr').size).to eq(22)
     expect(page.evaluate_script('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')).to eq(true)
     page.execute_script('arguments[0].scrollIntoView({block: "center"})', active_row)
     take_screenshot('07b_admin_active_plugin_definition')

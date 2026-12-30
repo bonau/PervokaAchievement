@@ -6,17 +6,6 @@ RSpec.describe PervokaAchievement::Patches::AttachmentPatch, type: :model do
   let(:attachment) { Attachment.find(8) }
   let(:user)       { User.find(2) }
 
-  describe '#check_achievement' do
-    it 'is defined on Attachment' do
-      expect(attachment).to respond_to(:check_achievement)
-    end
-
-    it 'delegates to AttachAPictureAchievement.check_conditions_for with self' do
-      expect(AttachAPictureAchievement).to receive(:check_conditions_for).with(attachment)
-      attachment.check_achievement
-    end
-  end
-
   describe 'committed attachment events' do
     it 'waits for a container and publishes only the eligibility facts on assignment' do
       allow(PervokaAchievement::DomainEventJob).to receive(:perform_later)

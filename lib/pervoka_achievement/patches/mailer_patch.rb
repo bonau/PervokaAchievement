@@ -4,8 +4,7 @@ module PervokaAchievement
       extend ActiveSupport::Concern
 
       def achievement_unlocked(user, achievement)
-        # New queue entries store only an ID, not the legacy STI class GlobalID.
-        # Keep the old object argument usable for queued 1.x deliveries.
+        # The queue stores only an ID, never the GlobalID of a record.
         achievement = Achievement.find_by(id: achievement, user_id: user.id) if achievement.is_a?(Integer)
         return unless achievement && achievement.user_id == user.id
 

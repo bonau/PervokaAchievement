@@ -10,7 +10,7 @@ RSpec.describe CustomAchievementRule, type: :model do
     expect(rule.name).to eq("CustomRule:#{rule.id}")
     expect(rule.enabled?).to be(false)
     expect(rule.first_enabled_at).to be_nil
-    expect(Achievement.registered_achievements).not_to include(described_class)
+    expect(Achievement.definition_for_type(rule.name)).to be_nil
   end
 
   it 'validates conditions and typed metadata server-side' do

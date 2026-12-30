@@ -1,25 +1,23 @@
-# Built-in rule seeds (v1.3)
+# Built-in achievements
 
-Built-ins and custom rules share the closed, typed JSON expression interpreter and
-the committed-event ActiveJob. Built-in seeds are immutable, versioned application
-data in [the manifest](../config/builtin_achievement_rules.json), not admin-writable
-records. Unlike custom definitions, they **project to the old award type**. This makes
-v1.3 a schema-neutral transition: no bulk rewrite, ID reassignment, synthetic new award,
-or duplicate custom-rule row. Existing localized titles, tags, icons, tiers, settings,
-point overrides, earned dates, delivery state and progress stay exactly where they were.
-Administrators can still change existing enablement and presentation settings.
+The 21 built-in achievements are immutable data shipped with the plugin, in
+[one manifest](../config/builtin_achievement_rules.json). Each entry holds its category, tier,
+points, tags, event and condition. Built-in and custom rules share the closed, typed JSON
+expression interpreter and the committed-event ActiveJob. Since v2.0 no Ruby class stands behind
+an achievement.
 
-A seed is single-stage. The committed event supplies a recipient and bounded facts;
-the same RuleExpression validation and evaluation used by custom rules decides the
-match. The user row lock serializes event deliveries and explicit 1.x builtin awards.
-Each seed is evaluated independently in a savepoint. No worker dispatches to an
-achievement subclass's condition method. The STI record remains only the 1.x award and
-presentation projection. Explicit synchronous checks remain deprecated but compatible;
-v2.0 removes that route after the v1.4 migration preparation.
+An entry has two names. Its `type`, such as `FirstLoveAchievement`, is the public identity: it is
+stored in awards, settings and progress, and used by REST, locale keys and `achievement_key`. It
+has not changed since v1.0. Its `key`, such as `builtin:first_love`, only names the rule here and
+in the log. Administrators can change enablement, points and texts, not conditions.
+
+A built-in is single-stage. The committed event supplies a recipient and bounded facts, and the
+condition decides the match. A lock on the user's row serializes deliveries, and each rule runs in
+its own savepoint. No event delivery can create a second award of the same type.
 
 ## Data mapping
 
-| Stable seed | Existing award / setting / progress type | Event | Condition (schema 4) |
+| Rule | Award, setting and progress type | Event | Condition (schema 4 and 5) |
 |---|---|---|---|
 | `builtin:first_comment` | `FirstCommentAchievement` | `journal.created` | `{"field":"notes_present","op":"eq","value":true}` |
 | `builtin:detailed_reporter` | `DetailedReporterAchievement` | `journal.created` | `{"all":[{"field":"notes_present","op":"eq","value":true},{"field":"notes_length","op":"gte","value":200}]}` |
@@ -45,8 +43,7 @@ v2.0 removes that route after the v1.4 migration preparation.
 
 Old v1.1 and schema 2 events use the optional `legacy_condition` in the manifest if
 they do not carry the newer raw snapshot fields. These are closed JSON trees as well,
-with the identical seed and award identity. The new snapshot comparisons avoid
-putting condition thresholds into the achievement subclass. Some fixed capture facts
+with the identical award identity. Some fixed capture facts
 (e.g. has eligible attachment container or assigned issue) describe domain state;
 the capture path does not decide an award. Existing boolean fields remain available
 for v1.2 custom rules and legacy envelopes. Custom rules never evaluate an unversioned
@@ -63,18 +60,8 @@ observable event in retained history. Older packets lack reliable strict flags;
 an unsuccessful observation is unknown and cannot match a condition that
 references it. No subsequent event or synthetic backfill fabricates first history.
 
-## Coordinated upgrade
+## Upgrades
 
-1. Back up the Redmine database and application assets.
-2. Stop and drain old workers. Deploy all web and worker processes together. An old
-   v1.2 worker does not accept schema 3 custom events; don't mix producer/consumer versions.
-3. Apply normal plugin migrations (v1.3.0 is schema-neutral; v1.3.1 adds the
-   first-observation table and configurable view permission migration) and restart Redmine/workers. Queued old packets are supported by the new worker.
-4. Inspect existing locked/unlocked states and scores, then exercise a new committed
-   issue/comment. Repeating a delivery or explicitly checking the same built-in
-   cannot create a second award via the supported award paths.
-
-The transition is not a backfill or event store. Old history is not re-evaluated,
-and queue delivery semantics are unchanged. Existing custom rule receipts retain
-their IDs and enablement cutoffs. v2.0 can replace the STI presentation projection with
-a data definition using the same identity map rather than rewrite historical identifiers.
+Nothing is re-evaluated or backfilled by an upgrade. See the
+[migration guide](V2_MIGRATION.md) for v2.0, and [CHANGELOG.md](../CHANGELOG.md) for the steps of
+earlier versions.
