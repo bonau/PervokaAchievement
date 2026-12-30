@@ -106,15 +106,19 @@ RSpec.describe 'Built-in achievements', type: :model do
     end
 
     def create_issue(**attributes)
-      Issue.create!({ project_id: 1, tracker_id: 1, subject: 'Synthetic', author_id: user.id, status: open_status,
+      issue = Issue.create!({ project_id: 1, tracker_id: 1, subject: 'Synthetic', author_id: user.id, status: open_status,
                       priority: IssuePriority.first }.merge(attributes))
+      Issue.find(issue.id) # The nested set has changed the lock version.
     end
 
     # The creation itself awards too, so its events are not delivered.
     def types_after_closing(age: 1.hour, **attributes)
       issue = create_issue(**attributes)
       issue.update_columns(created_on: Time.current - age)
-      types_after { Issue.find(issue.id).update!(status: closed_status) }
+      types = types_after { Issue.find(issue.id).update!(status: closed_status) }
+      hours = captured.filter_map { |name, facts| facts['hours_since_created'] if name == 'issue.closed' }
+      expect(hours).to match([be_within(0.1).of(age / 1.hour)])
+      types
     end
 
     it 'comments: any note, and 200 characters or more' do

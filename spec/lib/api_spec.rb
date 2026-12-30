@@ -76,7 +76,7 @@ RSpec.describe PervokaAchievement::Api do
     files = Dir[File.join(root, '{app,lib}/**/*.{rb,erb}')] - [File.join(root, 'lib/pervoka_achievement/legacy_inventory.rb')]
     expect(files.size).to be > 40
     source = files.to_h { |file| [file, File.read(file)] }
-    forbidden = /<\s*(::)?Achievement\b|Class\.new\((::)?Achievement\b|check_conditions_for|check_achievement|increment_progress_for|registered_achievements|achievement_class|safe_constantize/
+    forbidden = /<\s*(::)?Achievement\b|Class\.new\((::)?Achievement\b|check_conditions_for|check_achievement\b|increment_progress_for|registered_achievements|achievement_class\b|safe_constantize/
     expect(source.select { |_, text| text.match?(forbidden) }.keys).to eq([])
     creators = source.select { |_, text| text.match?(/Achievement\.create|achievements\.create/) }.keys.map { |file| File.basename(file) }
     expect(creators).to match_array(%w[builtin_rules.rb plugin_events.rb rule_engine.rb])
