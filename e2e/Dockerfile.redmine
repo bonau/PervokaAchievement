@@ -17,6 +17,7 @@ echo "E2E: loading default data..."\n\
 cd /usr/src/redmine\n\
 export SECRET_KEY_BASE="${SECRET_KEY_BASE:-${REDMINE_SECRET_KEY_BASE:-e2e_fallback_key}}"\n\
 RAILS_ENV=production REDMINE_LANG=en bundle exec rake redmine:load_default_data 2>&1 || true\n\
+RAILS_ENV=production bundle exec rails runner /usr/src/redmine/plugins/pervoka_achievement/e2e/fixtures/seed_archived_evidence.rb\n\
 echo "E2E: ready"\n\
 wait $SERVER_PID\n' > /usr/local/bin/e2e-start.sh && chmod +x /usr/local/bin/e2e-start.sh
 

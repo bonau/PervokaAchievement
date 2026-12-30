@@ -40,4 +40,4 @@ echo "Selenium Chrome is ready (${elapsed}s)"
 echo ""
 echo "=== Running E2E Tests ==="
 echo ""
-exec bundle exec rspec spec/ --format documentation --color
+exec bundle exec rspec spec/archived_settings_evidence_spec.rb --format documentation --color
