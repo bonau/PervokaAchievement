@@ -26,6 +26,8 @@ RSpec.describe 'Archived settings evidence', type: :feature do
       expect(page).to have_no_css('li b')
     end
     expect(page).to have_no_css('input[name^="settings[RetiredAchievement]"]')
+    page.execute_script("document.activeElement.blur(); document.getElementById('undefined-achievement-types').scrollIntoView({block: 'center'});")
+    sleep 0.3
     take_screenshot('07c_archived_type_inventory')
     dimensions = page.evaluate_script(<<~JS)
       (() => { const root = document.documentElement, list = document.getElementById('undefined-achievement-types'); return {viewport: root.clientWidth, document: root.scrollWidth, list: list.clientWidth, listScroll: list.scrollWidth}; })()
