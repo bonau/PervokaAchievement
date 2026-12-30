@@ -41,6 +41,23 @@ RSpec.describe PervokaAchievement::Patches::MailerPatch, type: :model do
   end
 
   describe 'Achievement after_create callback' do
+    it 'enqueues the actual mail job with a scalar award ID and keeps legacy mail arguments readable' do
+      job_class = Mailer.delivery_job
+      previous = job_class.queue_adapter
+      adapter = ActiveJob::QueueAdapters::TestAdapter.new
+      job_class.queue_adapter = adapter
+      record = CloseProjectAchievement.create!(user: user)
+      job = adapter.enqueued_jobs.find { |entry| entry[:args][1] == 'achievement_unlocked' }
+      expect(job).to be_present
+      expect(job[:args].to_json).not_to include('CloseProjectAchievement')
+      args = ActiveJob::Arguments.deserialize(job[:args]).last.fetch(:args)
+      expect(args).to eq([user, record.id])
+      old_args = ActiveJob::Arguments.deserialize(ActiveJob::Arguments.serialize([user, record]))
+      expect(Mailer.achievement_unlocked(*old_args).subject).to eq(Mailer.achievement_unlocked(*args).subject)
+    ensure
+      job_class.queue_adapter = previous
+    end
+
     it 'triggers mail delivery' do
       mail_double = double(deliver_later: nil)
       allow(Mailer).to receive(:achievement_unlocked).and_return(mail_double)

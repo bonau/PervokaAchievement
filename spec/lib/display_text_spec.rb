@@ -13,6 +13,6 @@ RSpec.describe PervokaAchievement::DisplayText do
       condition_json: '{"always":true}')
     expect(rule.reload.display_text(:title)).to eq('R&D')
     expect(rule.display_text(:description)).to eq('A & B')
-    expect(rule.title).not_to eq('R&D')
+    expect(rule.title).to eq(rule.strip_tags('R&D'))
   end
 end

@@ -131,3 +131,10 @@ does not process the new schema. To roll back, stop v1.6 producers and drain sch
 work first. Old first-observation rows retain their IDs and tokens; rolling back
 migration 015 removes only the new arbitration fields. Do not roll back database data
 without a backup. Existing stored text is not rewritten by v1.6 display corrections.
+
+For a direct v1.3.1, v1.4.0 or v1.5.0 → v2.0 upgrade, let legacy mail
+jobs finish on the source release before removing classes (or use the v1.6
+bridge and finish them there). Draining means delivering the jobs, not deleting
+them. Versioned domain-event packets are a separate compatibility contract;
+a successful stored-data downgrade does not guarantee recovery of in-flight
+mail or a packet version the older worker cannot read.

@@ -92,6 +92,27 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     PervokaAchievement::DomainEventJob.queue_adapter = previous
   end
 
+  PervokaAchievement::TransientErrors::CLASSES.each do |error_class|
+    it "retries #{error_class} after the complete actor transaction rolls back" do
+      previous = PervokaAchievement::DomainEventJob.queue_adapter
+      adapter = ActiveJob::QueueAdapters::TestAdapter.new
+      PervokaAchievement::DomainEventJob.queue_adapter = adapter
+      packet = { 'actor_id' => @actor.id, 'notes_present' => true, 'notes_length' => 200 }
+      allow(PervokaAchievement::BuiltinRules).to receive(:award).and_wrap_original do |method, seed, actor|
+        raise error_class, 'synthetic transient error' if seed.legacy_type == 'DetailedReporterAchievement'
+        method.call(seed, actor)
+      end
+      PervokaAchievement::DomainEventJob.perform_now('journal.created', packet)
+      expect(adapter.enqueued_jobs.size).to eq(1)
+      expect(@actor.achievements).to be_empty
+      allow(PervokaAchievement::BuiltinRules).to receive(:award).and_call_original
+      ActiveJob::Base.execute(adapter.enqueued_jobs.first)
+      expect(@actor.achievements.where(type: 'FirstCommentAchievement').count).to eq(1)
+    ensure
+      PervokaAchievement::DomainEventJob.queue_adapter = previous
+    end
+  end
+
   it 'does not raise into the committed request when a real inline adapter cannot delay a retry' do
     previous = PervokaAchievement::DomainEventJob.queue_adapter
     PervokaAchievement::DomainEventJob.queue_adapter = ActiveJob::QueueAdapters::InlineAdapter.new
