@@ -69,6 +69,45 @@ module PervokaAchievement
         klass
       end
 
+      # Declare a committed event of your plugin and its typed scalar fields.
+      #
+      # @param name [String] '<plugin id>.<subject>.<verb>'
+      # @param fields [Hash] field name => 'number', 'string' or 'boolean'
+      # @return [PluginDefinitions::EventDefinition] frozen
+      def define_event(name, fields: {})
+        PluginDefinitions.define_event(name, fields: fields)
+      end
+
+      # Define an achievement as data. See docs/API.md for every option.
+      #
+      # @param key [String] '<plugin id>:<name>', permanent
+      # @return [PluginDefinitions::AchievementDefinition] frozen, not a Class
+      def define_achievement(key, event:, condition:, **options)
+        PluginDefinitions.define_achievement(key, event: event, condition: condition, **options)
+      end
+
+      # @return [PluginDefinitions::AchievementDefinition, nil]
+      def definition(key)
+        PluginDefinitions.achievement(key)
+      end
+
+      # Publish an event that define_event declared. Delivery happens after the
+      # outermost commit on Redmine's main connection.
+      #
+      # @return [Boolean] true when accepted for delivery, not when awarded
+      def emit(event_name, user:, subject_id:, facts: {}, dedup_key: nil)
+        PluginEvents.emit(event_name, user: user, subject_id: subject_id, facts: facts, dedup_key: dedup_key)
+      end
+
+      # Bind an existing 1.x achievement type to a definition key, once and for
+      # good. Call it only from a migration of the plugin that owned the type.
+      #
+      # @return [AchievementIdentity]
+      def adopt_type!(key, legacy_type)
+        PluginDefinitions.owner!(key, PluginDefinitions::ACHIEVEMENT_KEY, 'achievement key')
+        AchievementIdentity.adopt!(key, PluginDefinitions.legacy_type!(legacy_type))
+      end
+
       # Award an externally-registered achievement to a user.
       #
       # @param key [Symbol] achievement key (as passed to register_achievement)
@@ -133,6 +172,7 @@ module PervokaAchievement
           Achievement.registered_achievements.delete(klass)
           Object.send(:remove_const, class_name) if Object.const_defined?(class_name)
         end
+        PluginDefinitions.reset!
         @external_achievements = {}
         @event_subscribers = Hash.new { |h, k| h[k] = [] }
       end

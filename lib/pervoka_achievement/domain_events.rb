@@ -12,6 +12,10 @@ module PervokaAchievement
         'occurred_at' => occurred_at.utc.iso8601(6),
         'schema_version' => RuleCatalog::SCHEMA_VERSION, 'event_id' => SecureRandom.uuid
       }.merge(facts)
+      # Fixes which plugin definitions existed when the event happened. The
+      # field is absent without such definitions and in every older packet.
+      definitions = PluginDefinitions.for_event(name).map(&:key)
+      payload['plugin_definitions'] = definitions if definitions.any?
       record.class.connection.add_transaction_record(CommittedEvent.new(name, payload))
     end
 

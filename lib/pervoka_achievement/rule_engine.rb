@@ -20,6 +20,8 @@ module PervokaAchievement
       BuiltinRules.for_event(event).each { |seed| evaluate_seed(seed, actor, facts) }
       return if legacy_packet || !actor.active? || !actor.logged?
 
+      PluginEvents.evaluate(event, actor, facts)
+
       ids = CustomAchievementRule.enabled.where(event_name: event).order(:id)
                                  .limit(RuleCatalog::MAX_ACTIVE_PER_EVENT + 1).pluck(:id)
       if ids.size > RuleCatalog::MAX_ACTIVE_PER_EVENT
@@ -43,7 +45,6 @@ module PervokaAchievement
     rescue ArgumentError, TypeError
       nil
     end
-    private_class_method :current_packet_time
 
     def self.evaluate_seed(seed, actor, facts)
       Achievement.transaction(requires_new: true) do

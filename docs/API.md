@@ -100,9 +100,91 @@ users' access to the detailed profile.
 
 The Plugin API allows other Redmine plugins to integrate with the achievement system
 without modifying PervokaAchievement's source code. Dynamic class registration and
-explicit synchronous award/progress paths are deprecated in v1.4 but still function
-throughout 1.x. See [v2.0 migration guide](V2_MIGRATION.md) for the planned class-free
-replacement and the currently supported custom-rule path.
+explicit synchronous award/progress paths are deprecated but still function throughout
+1.x. New integrations should use the class-free interface below. See the
+[v2.0 migration guide](V2_MIGRATION.md) for moving an existing achievement.
+
+### Class-free definitions (v1.5)
+
+```ruby
+# In your plugin's init.rb, after Redmine::Plugin.register:
+PervokaAchievement::Api.define_event 'my_plugin.merge_request.completed',
+  fields: { 'lines' => 'number', 'reviewed' => 'boolean' }
+
+PervokaAchievement::Api.define_achievement 'my_plugin:code_reviewer',
+  event:           'my_plugin.merge_request.completed',
+  condition:       { 'field' => 'reviewed', 'op' => 'eq', 'value' => true },
+  target_count:    1000,       # nil (default) awards on the first match
+  increment_field: 'lines',    # optional; each match adds 1 without it
+  category: :social, tier: :silver, points: 15, tags: [:teamwork]
+
+# Where the event happens:
+PervokaAchievement::Api.emit 'my_plugin.merge_request.completed',
+  user: author, subject_id: merge_request.id,
+  facts: { 'lines' => 120, 'reviewed' => true },
+  dedup_key: "mr-#{merge_request.id}"   # optional
+```
+
+Definitions are data. They accept no block, class, SQL or method name. If a condition needs
+Ruby, compute it first and send the result as a boolean fact. An achievement may use its own
+plugin's events or a core event from [Custom rules](CUSTOM_RULES.md). Administrator rules
+stay limited to core events.
+
+This is a contract with trusted plugin code, not a permission sandbox. The installed plugin
+ID in a name prevents collisions; it does not prove who called the method.
+
+**Names.** An event is `<plugin id>.<subject>.<verb>` and an achievement key is
+`<plugin id>:<name>`, up to 100 bytes of lowercase letters, digits and single underscores. A
+key is permanent. Text comes from your plugin's locale files under
+`achievement.my_plugin__code_reviewer` (`title`, `description`, `quote`).
+
+**Errors.** An invalid definition raises `ArgumentError` at startup. Repeating an identical
+definition returns the existing one; a different definition of the same name is an error. Both
+define methods return a frozen descriptor, not a class. `Api.definition(key)` finds it later.
+`registered?` and `registered_keys` still describe only the 1.x registry.
+
+**What `emit` returns.** It never raises.
+
+- `true`: the event is valid and accepted for delivery after the outermost commit. Without an
+  open transaction, it is already in the queue. It does not mean that an award was made.
+- `false`: the event was rejected, or could not be queued at once.
+
+Only transactions on Redmine's main database connection are observed. If your source record is
+in another database, call `emit` after that database has committed. A transactional test needs
+its own `transaction` block around the call. Delivery is best effort. It is neither
+crash-proof nor exactly once.
+
+**Facts** must contain exactly the declared fields: finite numbers (Integer or Float),
+booleans, or strings up to 512 bytes. Integration code cannot emit a core event or set
+`actor_id`, `subject_id`, `event_id`, `occurred_at`, `schema_version` or `plugin_definitions`.
+
+**Repeats.** With a `dedup_key` (1 to 200 bytes of UTF-8, compared byte by byte), the same
+event, user and key count once for each achievement. Send the same facts with the same key;
+the system does not compare them. Without a key, every call is a new event. Progress only
+grows: there is no correction or reversal.
+
+**Diagnosis.** Subscribe to `event_rejected.pervoka_achievement` (`emit` returned `false`) and
+`event_failed.pervoka_achievement` (a problem after acceptance) with
+`ActiveSupport::Notifications`. The payload and the log hold only `event_name`,
+`achievement_key` and `reason`:
+
+| Reason | Meaning |
+|---|---|
+| `unknown_event` | The event is not defined in this process |
+| `invalid_user` | Not a saved, active, signed-in kind of user |
+| `invalid_schema` | Facts or subject do not match the declaration |
+| `payload_too_large` | Facts exceed 8 KB as JSON |
+| `invalid_dedup_key` | Empty, too long or not UTF-8 |
+| `enqueue_failed` | The queue did not accept the job |
+| `delivery_failed` | The worker could not store the result |
+| `invalid_contribution` | `increment_field` was not an integer from 1 to 1,000,000 |
+| `identity_unbound` | `replaces` is set but the type was not adopted |
+| `legacy_class_present` | A registered class still owns the type |
+
+**Limits.** 32 fields per event; 50 events and 200 achievements per plugin; 50 plugin
+achievements per event.
+
+### 1.x: classes and direct awards (deprecated)
 
 ### Registering an Achievement
 
@@ -145,6 +227,7 @@ PervokaAchievement::Api.on(:achievement_unlocked) do |payload|
   #   :user              - the User who unlocked the achievement
   #   :achievement       - the Achievement record
   #   :achievement_class - the achievement class (e.g. FirstLoveAchievement)
+  #   :achievement_key   - stable identity (v1.5): definition key, type name or CustomRule:<id>
 
   Rails.logger.info "#{payload[:user].login} unlocked #{payload[:achievement_class].name}"
 end
@@ -154,7 +237,10 @@ end
 
 | Event | Fired when | Payload keys |
 |-------|-----------|-------------|
-| `:achievement_unlocked` | Any achievement is awarded | `user`, `achievement`, `achievement_class` |
+| `:achievement_unlocked` | Any achievement is awarded | `user`, `achievement`, `achievement_class`, `achievement_key`; also `achievement_definition` for custom rules and class-free definitions |
+
+For custom rules and class-free definitions `achievement_class` is the base `Achievement`.
+Compare `achievement_key` instead of a class; it keeps working in v2.0.
 
 Events are emitted after the award transaction commits. Subscriber failures are caught and logged; they do not roll back the already committed award. Delivery is best-effort, not a durable exactly-once event stream.
 
@@ -190,6 +276,6 @@ All achievement endpoints (both HTML and JSON) require the `view_achievements` p
 The v1.4 claims/acknowledgments are private browser-session POST actions guarded by
 CSRF, `view_achievements`, and current user identity; they are not additional public
 REST endpoints and do not accept API-key impersonation or a target user. They
-require a valid existing session without extending its idle deadline. Integration
+require a valid existing session without extending its idle deadline or writing the session cookie. Integration
 plugins should continue subscribing to committed `achievement_unlocked` events,
 not call internal notification routes.

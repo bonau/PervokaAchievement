@@ -1,0 +1,183 @@
+require 'digest'
+require 'json'
+
+module PervokaAchievement
+  # Ingress and evaluation of plugin-defined events. Reports carry only an
+  # event name, an achievement key and a fixed reason code: never facts, a
+  # deduplication key, a user or the text of an underlying error.
+  module PluginEvents
+    MAX_PAYLOAD_BYTES = 8192
+    MAX_DEDUP_KEY_BYTES = 200
+    MAX_CONTRIBUTION = 1_000_000
+    MAX_PROGRESS = 2_147_483_647
+    DEDUP_VERSION = 1
+
+    class Rejected < StandardError
+      attr_reader :reason
+
+      def initialize(reason)
+        @reason = reason
+        super
+      end
+    end
+
+    class << self
+      # true: valid and accepted for delivery after commit (or already queued
+      # when no transaction is open). It never means that an award was made.
+      # false: rejected now, or not queued. Never raises into the caller.
+      def emit(event_name, user:, subject_id:, facts: {}, dedup_key: nil)
+        packet = packet_for(event_name, user, subject_id, facts, dedup_key)
+        event = CommittedEvent.new(event_name, packet)
+        connection = ActiveRecord::Base.connection
+        if connection.transaction_open?
+          connection.add_transaction_record(event)
+        elsif !event.publish
+          raise Rejected, 'enqueue_failed'
+        end
+        true
+      rescue Rejected => error
+        report('event_rejected', event_name, error.reason)
+        false
+      rescue StandardError
+        report('event_rejected', event_name, 'enqueue_failed')
+        false
+      end
+
+      # Runs in DomainEventJob with the actor's row locked.
+      def evaluate(event_name, actor, facts)
+        definitions = selected_definitions(event_name, facts)
+        return if definitions.empty? || !actor.active? || !actor.logged?
+
+        definitions.each { |definition| evaluate_one(definition, actor, facts) }
+      end
+
+      def valid_packet?(event_name, facts)
+        definition = PluginDefinitions.event(event_name)
+        return false unless definition && RuleEngine.current_packet_time(facts)
+        return false unless RuleCatalog.type_valid?(facts['subject_id'], 'number')
+
+        plugin_facts = facts.except(*PluginDefinitions::RESERVED_FIELDS)
+        valid_facts?(definition, plugin_facts) && JSON.generate(plugin_facts).bytesize <= MAX_PAYLOAD_BYTES
+      rescue JSON::GeneratorError, EncodingError
+        false
+      end
+
+      def report(kind, event_name, reason, achievement_key: nil)
+        event_name = '(invalid)' unless known_name?(event_name)
+        payload = { event_name: event_name, achievement_key: achievement_key, reason: reason }
+        Rails.logger.error("PervokaAchievement #{kind} #{event_name} #{achievement_key} #{reason}".squeeze(' '))
+        ActiveSupport::Notifications.instrument("#{kind}.pervoka_achievement", payload)
+      rescue StandardError
+        # An observer must not change the outcome for the caller or the job.
+        nil
+      end
+
+      private
+
+      def known_name?(name)
+        name.is_a?(String) && (RuleCatalog::EVENTS.key?(name) ||
+          (name.bytesize <= PluginDefinitions::MAX_NAME_BYTES && PluginDefinitions::EVENT_NAME.match?(name)))
+      end
+
+      def packet_for(event_name, user, subject_id, facts, dedup_key)
+        definition = PluginDefinitions.event(event_name) || raise(Rejected, 'unknown_event')
+        raise Rejected, 'invalid_user' unless user.is_a?(User) && user.persisted? && user.logged? && user.active?
+        raise Rejected, 'invalid_schema' unless RuleCatalog.type_valid?(subject_id, 'number')
+
+        snapshot = snapshot_facts(definition, facts)
+        {
+          'actor_id' => user.id, 'subject_id' => subject_id, 'occurred_at' => Time.current.utc.iso8601(6),
+          'schema_version' => RuleCatalog::SCHEMA_VERSION, 'event_id' => event_id(event_name, user, dedup_key),
+          'plugin_definitions' => PluginDefinitions.for_event(event_name).map(&:key)
+        }.merge(snapshot)
+      end
+
+      def snapshot_facts(definition, facts)
+        raise Rejected, 'invalid_schema' unless facts.is_a?(Hash)
+
+        snapshot = facts.to_h { |key, value| [key.to_s, value.is_a?(String) ? value.encode('UTF-8') : value] }
+        raise Rejected, 'invalid_schema' unless snapshot.size == facts.size && valid_facts?(definition, snapshot)
+        raise Rejected, 'payload_too_large' if JSON.generate(snapshot).bytesize > MAX_PAYLOAD_BYTES
+
+        snapshot
+      rescue EncodingError, JSON::GeneratorError
+        raise Rejected, 'invalid_schema'
+      end
+
+      # Exact match with the declaration: nothing missing and nothing extra.
+      def valid_facts?(definition, facts)
+        facts.size == definition.fields.size &&
+          definition.fields.all? { |name, type| facts.key?(name) && RuleCatalog.type_valid?(facts[name], type) }
+      end
+
+      # Byte-exact key, scoped to the event and the user. Not Digest::UUID: its
+      # result for a custom namespace depends on the Rails version and settings.
+      def event_id(event_name, user, dedup_key)
+        return SecureRandom.uuid if dedup_key.nil?
+
+        key = dedup_key.dup.force_encoding('UTF-8') if dedup_key.is_a?(String)
+        valid = key && key.bytesize.between?(1, MAX_DEDUP_KEY_BYTES) && key.valid_encoding?
+        raise Rejected, 'invalid_dedup_key' unless valid
+
+        hex = Digest::SHA256.hexdigest(JSON.generate([DEDUP_VERSION, event_name, user.id, key]))
+        variant = ((hex[16].hex & 0x3) | 0x8).to_s(16)
+        "#{hex[0, 8]}-#{hex[8, 4]}-8#{hex[13, 3]}-#{variant}#{hex[17, 3]}-#{hex[20, 12]}"
+      end
+
+      # Only what was already defined when the event happened, and still is.
+      # Packets queued by an older version have no list and so award nothing.
+      def selected_definitions(event_name, facts)
+        keys = facts['plugin_definitions']
+        return [] unless keys.is_a?(Array) && facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
+
+        PluginDefinitions.for_event(event_name).select { |definition| keys.include?(definition.key) }
+      end
+
+      # One savepoint per definition: its receipt, progress and award are
+      # stored together, and one failing definition cannot affect another.
+      def evaluate_one(definition, actor, facts)
+        reason = PluginDefinitions.inactive_reason(definition)
+        reason ||= Achievement.transaction(requires_new: true) { apply(definition, actor, facts) }
+        report('event_failed', definition.event_name, reason, achievement_key: definition.key) if reason
+      rescue ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout
+        raise
+      rescue StandardError
+        report('event_failed', definition.event_name, 'delivery_failed', achievement_key: definition.key)
+      end
+
+      # Returns a reason code, or nil when there is nothing to report.
+      def apply(definition, actor, facts)
+        return unless AchievementSetting.enabled?(definition)
+        return if Achievement.exists?(user_id: actor.id, type: definition.stored_type)
+        return unless definition.expression.matches?(facts)
+
+        if definition.target_count
+          amount = contribution(definition, facts)
+          return 'invalid_contribution' unless amount
+          return unless accumulate(definition, actor, facts['event_id'], amount)
+        end
+        Achievement.create!(user: actor, type: definition.stored_type)
+        nil
+      end
+
+      def contribution(definition, facts)
+        return 1 unless definition.increment_field
+
+        amount = facts[definition.increment_field]
+        amount if amount.is_a?(Integer) && amount.between?(1, MAX_CONTRIBUTION)
+      end
+
+      def accumulate(definition, actor, event_id, amount)
+        receipt = { achievement_type: definition.stored_type, user_id: actor.id, event_id: event_id }
+        return false if AchievementEventReceipt.exists?(receipt)
+
+        AchievementEventReceipt.create!(receipt)
+        progress = AchievementProgress.lock.find_or_initialize_by(user_id: actor.id,
+                                                                 achievement_type: definition.stored_type)
+        progress.current_count = [(progress.current_count || 0) + amount, MAX_PROGRESS].min
+        progress.save!
+        progress.current_count >= definition.target_count
+      end
+    end
+  end
+end

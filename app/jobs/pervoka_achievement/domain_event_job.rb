@@ -6,7 +6,12 @@ module PervokaAchievement
     retry_on ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout, wait: 5.seconds, attempts: 5
 
     def perform(event_name, facts)
-      return unless RuleCatalog::EVENTS.key?(event_name) && facts.is_a?(Hash) && facts['actor_id']
+      return unless facts.is_a?(Hash) && facts['actor_id']
+
+      core = RuleCatalog::EVENTS.key?(event_name)
+      # A plugin event is validated again here: the queue is another process,
+      # possibly another version, and its definition may no longer exist.
+      return reject_plugin_event(event_name) unless core || PluginEvents.valid_packet?(event_name, facts)
 
       # Serialize awards for the same actor, including re-deliveries.
       # Redmine's User#lock! locks the account, not the database row.
@@ -14,8 +19,15 @@ module PervokaAchievement
         actor = User.lock.find_by(id: facts.fetch('actor_id'))
         next unless actor
 
-        RuleEngine.evaluate(event_name, actor, facts)
+        core ? RuleEngine.evaluate(event_name, actor, facts) : PluginEvents.evaluate(event_name, actor, facts)
       end
+    end
+
+    private
+
+    def reject_plugin_event(event_name)
+      reason = PluginDefinitions.event(event_name) ? 'invalid_schema' : 'unknown_event'
+      PluginEvents.report('event_failed', event_name, reason)
     end
   end
 end

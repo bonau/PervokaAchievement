@@ -1,5 +1,9 @@
 class AchievementNotificationsController < ApplicationController
   protect_from_forgery with: :exception, prepend: true
+  # Prepended after the line above, so it runs before the CSRF check. These
+  # requests only read the session. A late answer must never put an older
+  # session cookie over the one that another tab received when signing in.
+  prepend_before_action :keep_session_cookie
   before_action :notification_access
 
   # These endpoints intentionally use the browser session and CSRF
@@ -22,6 +26,10 @@ class AchievementNotificationsController < ApplicationController
   end
 
   private
+
+  def keep_session_cookie
+    request.session_options[:skip] = true
+  end
 
   # A rejected background POST must not change the foreground browser's
   # authentication state. Keep the inherited authenticity-token verification,

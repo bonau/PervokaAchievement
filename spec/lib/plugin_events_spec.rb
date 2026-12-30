@@ -1,0 +1,222 @@
+require_relative '../spec_helper'
+
+RSpec.describe PervokaAchievement::PluginEvents do
+  fixtures :users, :email_addresses
+
+  let(:api) { PervokaAchievement::Api }
+  let(:job) { PervokaAchievement::DomainEventJob }
+  let(:user) { User.find(2) }
+  let(:event) { 'sample_plugin.review.completed' }
+  let(:facts) { { 'approved' => true, 'lines' => 5, 'note' => 'ok' } }
+  let(:reports) { [] }
+
+  before do
+    allow(Mailer).to receive(:achievement_unlocked).and_return(double(deliver_later: nil))
+    allow(Redmine::Plugin).to receive(:installed?).and_call_original
+    allow(Redmine::Plugin).to receive(:installed?).with('sample_plugin').and_return(true)
+    allow(job).to receive(:perform_later) do |name, packet|
+      job.perform_now(name, JSON.parse(JSON.generate(packet)))
+      true
+    end
+    @subscribers = %w[event_rejected event_failed].map do |kind|
+      ActiveSupport::Notifications.subscribe("#{kind}.pervoka_achievement") { |*, payload| reports << [kind, payload] }
+    end
+    api.define_event(event, fields: { 'approved' => 'boolean', 'lines' => 'number', 'note' => 'string' })
+  end
+
+  after do
+    @subscribers.each { |subscriber| ActiveSupport::Notifications.unsubscribe(subscriber) }
+    api.reset!
+  end
+
+  # Transactional examples always have an open transaction, as emit sees it.
+  def emit(values = facts, **options)
+    Achievement.transaction { api.emit(event, **{ user: user, subject_id: 9, facts: values }.merge(options)) }
+  end
+
+  def reasons
+    reports.map { |_, payload| payload[:reason] }
+  end
+
+  def define(key, **options)
+    api.define_achievement("sample_plugin:#{key}", **{ event: event, condition: { 'always' => true } }.merge(options))
+  end
+
+  def progress(key)
+    AchievementProgress.find_by(user_id: user.id, achievement_type: "sample_plugin:#{key}")&.current_count
+  end
+
+  it 'awards once on a match and gives subscribers a stable key without a class' do
+    definition = define(:approved, condition: { 'field' => 'approved', 'op' => 'eq', 'value' => true }, points: 25)
+    payloads = []
+    api.on(:achievement_unlocked) { |payload| payloads << payload }
+    expect(emit(facts.merge('approved' => false))).to be(true)
+    expect(user.awarded?(definition)).to be(false)
+    2.times { expect(emit).to be(true) }
+    expect(user.achievements.where(type: 'sample_plugin:approved').count).to eq(1)
+    expect(payloads.size).to eq(1)
+    expect(payloads.first).to include(achievement_key: 'sample_plugin:approved', achievement_definition: definition,
+                                      achievement_class: Achievement)
+    expect(user.achievement_score).to eq(25)
+  end
+
+  it 'adds a stable key to the payload of built-in awards and keeps their class' do
+    payloads = []
+    api.on(:achievement_unlocked) { |payload| payloads << payload }
+    Achievement.transaction(requires_new: true) { FirstLoveAchievement.create!(user: user) }
+    expect(payloads.first).to include(achievement_key: 'FirstLoveAchievement', achievement_class: FirstLoveAchievement)
+    expect(payloads.first).not_to have_key(:achievement_definition)
+  end
+
+  it 'accumulates a declared contribution and counts one deduplication key once' do
+    define(:lines, target_count: 20, increment_field: 'lines')
+    define(:times, target_count: 3)
+    3.times { emit(dedup_key: 'review-1') }
+    expect([progress(:lines), progress(:times)]).to eq([5, 1])
+    emit(facts.merge('lines' => 14))
+    expect(user.achievements.where(type: 'sample_plugin:lines')).to be_empty
+    emit(facts.merge('lines' => 4))
+    expect(progress(:lines)).to eq(23)
+    expect(user.achievements.where(type: %w[sample_plugin:lines sample_plugin:times]).count).to eq(2)
+  end
+
+  it 'derives the event ID from the exact event, user and key bytes' do
+    ids = []
+    allow(job).to receive(:perform_later) { |_, packet| ids << packet['event_id'] }
+    ['é', 'é', "e\u0301"].each { |key| emit(dedup_key: key) }
+    emit(dedup_key: 'é', user: User.find(1))
+    2.times { emit }
+    expect(ids).to all(match(PervokaAchievement::RuleEngine::UUID))
+    expect(ids.uniq.size).to eq(5)
+    expect(ids.first).to eq(ids.second)
+  end
+
+  it 'skips and reports a contribution that is not a positive bounded integer' do
+    define(:lines, target_count: 20, increment_field: 'lines')
+    [0, -1, 1.5, 1_000_001].each { |lines| expect(emit(facts.merge('lines' => lines))).to be(true) }
+    expect(reasons).to eq(['invalid_contribution'] * 4)
+    expect(progress(:lines)).to be_nil
+  end
+
+  it 'rejects facts that do not match the declaration exactly' do
+    [facts.except('note'), facts.merge('extra' => 1), facts.merge('lines' => '5'), facts.merge('lines' => Float::NAN),
+     facts.merge('note' => 'a' * 513), facts.merge('note' => "\xFF".b), facts.merge(lines: 1), nil,
+     facts.merge('actor_id' => 1)].each { |values| expect(emit(values)).to be(false), values.inspect }
+    expect(reports.map(&:first).uniq).to eq(['event_rejected'])
+    expect(reasons.uniq).to eq(['invalid_schema'])
+  end
+
+  it 'returns false with a fixed reason for every other rejection' do
+    expect(api.emit('issue.created', user: user, subject_id: 1)).to be(false)
+    expect(emit(user: nil)).to be(false)
+    expect(emit(user: User.anonymous)).to be(false)
+    expect(emit(user: User.where(status: User::STATUS_LOCKED).first)).to be(false)
+    expect(emit(subject_id: nil)).to be(false)
+    ['', 'a' * 201, "\xFF", 5].each { |key| expect(emit(dedup_key: key)).to be(false) }
+    fields = 20.times.to_h { |index| ["f#{index}", 'string'] }
+    api.define_event('sample_plugin.large.event', fields: fields)
+    large = fields.transform_values { 'a' * 500 }
+    expect(api.emit('sample_plugin.large.event', user: user, subject_id: 1, facts: large)).to be(false)
+    expect(reasons).to eq(%w[unknown_event invalid_user invalid_user invalid_user invalid_schema] +
+                          (['invalid_dedup_key'] * 4) + ['payload_too_large'])
+  end
+
+  it 'never puts facts, the deduplication key or an error text in a report' do
+    allow(Rails.logger).to receive(:error)
+    define(:broken)
+    allow(AchievementSetting).to receive(:enabled?).and_raise(StandardError, 'private-error')
+    emit(facts.merge('note' => 'private-note'), dedup_key: 'private-key')
+    emit(facts.merge('note' => 'private-note', 'extra' => 1), dedup_key: 'private-key')
+    api.emit("private-name\n", user: user, subject_id: 1)
+    expect(reasons).to eq(%w[delivery_failed invalid_schema unknown_event])
+    expect(reports.map { |_, payload| payload.keys }.uniq).to eq([[:event_name, :achievement_key, :reason]])
+    expect(reports.inspect).not_to include('private')
+    expect(Rails.logger).not_to have_received(:error).with(/private/)
+  end
+
+  it 'does not let a failing observer change the outcome' do
+    subscriber = ActiveSupport::Notifications.subscribe('event_rejected.pervoka_achievement') { raise 'observer' }
+    expect(emit({})).to be(false)
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
+  it 'isolates one failing definition from the others' do
+    define(:broken)
+    define(:healthy)
+    allow(AchievementSetting).to receive(:enabled?).and_wrap_original do |original, item|
+      raise 'synthetic' if item.name == 'sample_plugin:broken'
+
+      original.call(item)
+    end
+    emit
+    expect(user.achievements.pluck(:type)).to include('sample_plugin:healthy')
+    expect(reports.last.last).to eq(event_name: event, achievement_key: 'sample_plugin:broken',
+                                    reason: 'delivery_failed')
+  end
+
+  it 'reports a type that is not adopted or still has its class, and changes nothing' do
+    api.register_achievement(:legacy_review, target_count: 5)
+    definition = define(:review, target_count: 5, replaces: 'LegacyReviewAchievement')
+    emit
+    klass = api.external_achievements.delete(:legacy_review)
+    Achievement.registered_achievements.delete(klass)
+    Object.send(:remove_const, :LegacyReviewAchievement)
+    emit
+    expect(reasons).to eq(%w[legacy_class_present identity_unbound])
+    expect(AchievementProgress.where(achievement_type: definition.stored_type)).to be_empty
+  end
+
+  it 'continues the stored progress and settings of an adopted type' do
+    define(:review, target_count: 6, replaces: 'LegacyReviewAchievement')
+    api.adopt_type!('sample_plugin:review', 'LegacyReviewAchievement')
+    AchievementProgress.create!(user: user, achievement_type: 'LegacyReviewAchievement', current_count: 4)
+    setting = AchievementSetting.create!(achievement_type: 'LegacyReviewAchievement', enabled: false, custom_points: 44)
+    2.times { emit }
+    stored = AchievementProgress.find_by!(user_id: user.id, achievement_type: 'LegacyReviewAchievement')
+    expect(stored.current_count).to eq(4)
+    expect(stored.target_count).to eq(6)
+    setting.update!(enabled: true)
+    2.times { emit }
+    expect(stored.reload.current_count).to eq(6)
+    expect(user.achievements.where(type: 'LegacyReviewAchievement').count).to eq(1)
+    expect(user.achievement_score).to eq(44)
+  end
+
+  describe 'packets in the queue' do
+    let(:packet) do
+      { 'actor_id' => user.id, 'subject_id' => 1, 'occurred_at' => Time.current.utc.iso8601(6), 'schema_version' => 4,
+        'event_id' => SecureRandom.uuid, 'plugin_definitions' => ['sample_plugin:approved'] }
+    end
+
+    it 'never awards a plugin definition from a core packet that predates it' do
+      define(:approved, event: 'issue.closed')
+      [2, 3, 4].each do |version|
+        job.perform_now('issue.closed', packet.except('plugin_definitions').merge('schema_version' => version))
+      end
+      job.perform_now('issue.closed', packet.merge('plugin_definitions' => ['sample_plugin:another']))
+      job.perform_now('issue.closed', packet.merge('schema_version' => 3))
+      expect(user.achievements.where(type: 'sample_plugin:approved')).to be_empty
+      job.perform_now('issue.closed', packet)
+      expect(user.achievements.where(type: 'sample_plugin:approved').count).to eq(1)
+    end
+
+    it 'validates a plugin packet again in the worker' do
+      define(:approved)
+      [facts.except('note'), facts.merge('x' => 1), facts.merge('event_id' => 'x'), facts.merge('occurred_at' => nil),
+       facts.merge('subject_id' => 'x')].each { |values| job.perform_now(event, packet.merge(values)) }
+      expect(reasons).to eq(['invalid_schema'] * 5)
+      job.perform_now('sample_plugin.removed.event', packet)
+      expect(reasons.last).to eq('unknown_event')
+      expect(user.achievements.where(type: 'sample_plugin:approved')).to be_empty
+    end
+
+    it 'leaves core packets unchanged when no plugin definition uses the event' do
+      define(:approved)
+      captured = nil
+      allow(job).to receive(:perform_later) { |_, value| captured = value }
+      Achievement.transaction { PervokaAchievement::DomainEvents.capture(user, 'wiki.updated', user.id) }
+      expect(captured.keys).to match_array(%w[actor_id subject_id occurred_at schema_version event_id])
+    end
+  end
+end

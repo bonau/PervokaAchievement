@@ -14,7 +14,8 @@ module PervokaAchievement
     attr_reader :tree
 
     def initialize(event, source)
-      raise Invalid unless RuleCatalog::EVENTS.key?(event)
+      @fields = RuleCatalog.fields_for(event)
+      raise Invalid unless @fields
       raise Invalid unless source.is_a?(String) && source.bytesize <= MAX_BYTES
 
       @tree = JSON.parse(source, max_nesting: 20)
@@ -72,7 +73,7 @@ module PervokaAchievement
 
     def validate_comparison(node)
       key = node['field'] || node['aggregate']
-      catalog = node.key?('field') ? RuleCatalog::EVENTS.fetch(@event) : RuleCatalog::AGGREGATES.fetch(@event, {})
+      catalog = node.key?('field') ? @fields : RuleCatalog::AGGREGATES.fetch(@event, {})
       type = catalog[key]
       raise Invalid unless type && RuleCatalog::OPERATORS.fetch(type).include?(node['op'])
       raise Invalid unless RuleCatalog.type_valid?(node['value'], type)

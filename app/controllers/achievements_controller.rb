@@ -68,7 +68,8 @@ class AchievementsController < ApplicationController
   end
 
   def load_achievements_for(user)
-    @all_achievement_classes = Achievement.registered_achievements.select { |a| AchievementSetting.enabled?(a) }
+    @all_achievement_classes = (Achievement.registered_achievements +
+      PervokaAchievement::PluginDefinitions.active).select { |a| AchievementSetting.enabled?(a) }
     @all_achievement_classes += CustomAchievementRule.enabled.order(:id).to_a
     @user_achievements = user.achievements.includes(:custom_achievement_rule)
     @unlocked_achievement_classes = @user_achievements.map(&:definition).uniq
