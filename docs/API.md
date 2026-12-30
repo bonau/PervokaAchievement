@@ -159,7 +159,9 @@ booleans, or strings up to 512 bytes. Integration code cannot emit a core event 
 `actor_id`, `subject_id`, `event_id`, `occurred_at`, `schema_version` or `plugin_definitions`.
 
 An event can only award achievements that are defined, enabled and active both when it happens
-and when the worker runs. An event from before an upgrade is therefore never counted later.
+and when the worker runs. An event from before an upgrade is therefore never counted later. Only
+these two moments are checked: an achievement that was disabled in between, but is enabled again
+when the worker runs, is still awarded.
 Facts are stored in your job queue, but are not written to the application log.
 
 **Repeats.** With a `dedup_key` (1 to 200 bytes of UTF-8, compared byte by byte), the same
@@ -180,7 +182,7 @@ grows: there is no correction or reversal.
 | `payload_too_large` | Facts exceed 8 KB as JSON |
 | `invalid_dedup_key` | Empty, too long or not UTF-8 |
 | `enqueue_failed` | The queue did not accept the job |
-| `delivery_failed` | The worker could not store the result |
+| `delivery_failed` | The worker could not evaluate the achievement or store the result |
 | `invalid_contribution` | `increment_field` was not an integer from 1 to 1,000,000 |
 | `identity_unbound` | `replaces` is set but the type was not adopted |
 | `legacy_class_present` | A registered class still owns the type |

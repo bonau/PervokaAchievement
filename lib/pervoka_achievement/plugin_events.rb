@@ -49,7 +49,7 @@ module PervokaAchievement
         return if keys.nil? || !actor.active? || !actor.logged?
 
         PluginDefinitions.for_event(event_name).each do |definition|
-          keys.include?(definition.key) ? evaluate_one(definition, actor, facts) : report_inactive(definition)
+          evaluate_one(definition, actor, facts, listed: keys.include?(definition.key))
         end
       end
 
@@ -69,13 +69,21 @@ module PervokaAchievement
         event_name = '(invalid)' unless known_name?(event_name)
         payload = { event_name: event_name, achievement_key: achievement_key, reason: reason }
         Rails.logger.error("PervokaAchievement #{kind} #{event_name} #{achievement_key} #{reason}".squeeze(' '))
-        ActiveSupport::Notifications.instrument("#{kind}.pervoka_achievement", payload)
+        notify("#{kind}.pervoka_achievement", payload)
       rescue StandardError
         # An observer must not change the outcome for the caller or the job.
         nil
       end
 
       private
+
+      # A report can happen inside the caller's or the job's transaction. The
+      # savepoint keeps a failed query of a subscriber from breaking it.
+      def notify(name, payload)
+        return ActiveSupport::Notifications.instrument(name, payload) unless ActiveRecord::Base.connection.transaction_open?
+
+        ActiveRecord::Base.transaction(requires_new: true) { ActiveSupport::Notifications.instrument(name, payload) }
+      end
 
       def known_name?(name)
         name.is_a?(String) && (RuleCatalog::EVENTS.key?(name) ||
@@ -138,17 +146,16 @@ module PervokaAchievement
         keys if keys.all? { |key| key.is_a?(String) && PluginDefinitions::ACHIEVEMENT_KEY.match?(key) }
       end
 
-      # After commit, so that a subscriber never runs in the source transaction.
-      def report_inactive(definition)
-        reason = PluginDefinitions.inactive_reason(definition)
-        report('event_failed', definition.event_name, reason, achievement_key: definition.key) if reason
-      end
-
-      # One savepoint per definition: its receipt, progress and award are
-      # stored together, and one failing definition cannot affect another.
-      def evaluate_one(definition, actor, facts)
-        reason = PluginDefinitions.inactive_reason(definition)
-        reason ||= Achievement.transaction(requires_new: true) { apply(definition, actor, facts) }
+      # One savepoint per definition around everything that reads or writes: the
+      # activity lookup, receipt, progress and award. A failure in one, also a
+      # failed query that would poison the whole transaction, cannot affect
+      # another definition, the built-in awards or the administrator rules.
+      # Reports follow outside this savepoint. A definition that the packet does
+      # not list never awards; it is only checked for a reason to report.
+      def evaluate_one(definition, actor, facts, listed:)
+        reason = Achievement.transaction(requires_new: true) do
+          PluginDefinitions.inactive_reason(definition) || (apply(definition, actor, facts) if listed)
+        end
         report('event_failed', definition.event_name, reason, achievement_key: definition.key) if reason
       rescue ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout
         raise
