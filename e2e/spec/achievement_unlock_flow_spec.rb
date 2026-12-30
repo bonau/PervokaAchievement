@@ -273,6 +273,26 @@ RSpec.describe 'Achievement Unlock Flow' do
     take_screenshot('07_admin_achievements')
     puts "    Admin settings page lists all achievements"
 
+    # Old awards that nothing defines, one with a very long type. They are
+    # loaded after the server starts, so the first request can be too early.
+    10.times do
+      break if page.has_css?('#undefined-achievement-types', wait: 1)
+
+      sleep 2
+      visit '/admin/achievements'
+    end
+    expect(all('#undefined-achievement-types li').map(&:text))
+      .to eq(['<b>OldMarkup</b>: 2', "OldPlugin#{'VeryLongAchievementName' * 5}: 1", 'OldShortAchievement: 1'])
+    expect(page.evaluate_script(<<~JS)).to eq(true)
+      (() => {
+        const list = document.getElementById('undefined-achievement-types');
+        const root = document.documentElement;
+        list.scrollIntoView({block: 'center'});
+        return list.scrollWidth <= list.clientWidth + 2 && root.scrollWidth <= root.clientWidth + 2;
+      })()
+    JS
+    take_screenshot('07_undefined_achievement_types')
+
     # Definitions of another plugin: one active, one inactive.
     within('#inactive-achievement-definitions') do
       expect(page).to have_css('li', count: 1)

@@ -409,6 +409,8 @@
 }
 #custom-rule-editor, .achievement_entry { scroll-margin-top: 76px; }
 
+#undefined-achievement-types { overflow-wrap: anywhere; }
+
 /* Plugin-specific warning stays readable against Redmine's cream background. */
 #inactive-achievement-definitions {
   color: #6b4500;
