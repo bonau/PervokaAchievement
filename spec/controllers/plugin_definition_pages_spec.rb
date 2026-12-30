@@ -39,8 +39,19 @@ RSpec.describe 'Pages with plugin definitions' do
     include_context 'with a sample plugin'
     render_views
 
+    # JSON is an API request: the session alone is not accepted there.
+    around do |example|
+      previous = Setting.rest_api_enabled
+      Setting.rest_api_enabled = '1'
+      example.run
+    ensure
+      Setting.rest_api_enabled = previous
+    end
+
+    let(:api_key) { Token.create!(user: user, action: 'api').value }
+
     def snapshot(action)
-      get action, params: { format: :json }
+      get action, params: { key: api_key }, format: :json
       expect(response).to have_http_status(:ok)
       JSON.parse(response.body)
     end

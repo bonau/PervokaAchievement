@@ -33,13 +33,14 @@ RSpec.describe 'Notification requests and the session cookie', type: :request do
   end
 
   it 'does not rewrite the cookie when the authenticity token is rejected' do
-    previous = ActionController::Base.allow_forgery_protection
-    ActionController::Base.allow_forgery_protection = true
+    # Set on the controller itself: other examples also give it a value of its own.
+    previous = AchievementNotificationsController.allow_forgery_protection
+    AchievementNotificationsController.allow_forgery_protection = true
     [claim_path, acknowledge_path].each do |path|
       expect([deliver(path), session_cookie_written?]).to eq([422, false])
     end
   ensure
-    ActionController::Base.allow_forgery_protection = previous
+    AchievementNotificationsController.allow_forgery_protection = previous
   end
 
   it 'leaves the session of normal pages working after background requests' do
@@ -47,5 +48,7 @@ RSpec.describe 'Notification requests and the session cookie', type: :request do
     get '/achievements'
     expect(response).to have_http_status(:ok)
     expect(session[:user_id]).to eq(user.id)
+    # Control: a normal page does write it, so the checks above are not empty.
+    expect(session_cookie_written?).to be(true)
   end
 end
