@@ -145,11 +145,26 @@ module PervokaAchievement
         achievements.values.select { |definition| definition.event_name == name }
       end
 
+      # Keys that can award for an event happening now. Runs in the transaction
+      # of the source record: the savepoint keeps a failed lookup, for example
+      # before the migration, from breaking that transaction.
+      def effective_keys(event_name)
+        declared = for_event(event_name)
+        return [] if declared.empty?
+
+        Achievement.transaction(requires_new: true) do
+          disabled = AchievementSetting.where(achievement_type: declared.map(&:stored_type), enabled: false)
+                                       .pluck(:achievement_type)
+          declared.reject { |definition| disabled.include?(definition.stored_type) || inactive_reason(definition) }
+                  .map(&:key)
+        end
+      end
+
       # A registered class always wins, whatever the load order, so one stored
       # identity never has two issuers and the 1.x API gains no new failure.
       # An adopted type also needs its persisted ownership record.
       def inactive_reason(definition)
-        return 'legacy_class_present' if Achievement.registered_class_for(definition.stored_type)
+        return 'legacy_class_present' if legacy_class_for(definition.stored_type)
         return unless definition.replaces
 
         'identity_unbound' unless AchievementIdentity.bindings[definition.key] == definition.replaces
@@ -169,6 +184,13 @@ module PervokaAchievement
       def active_for_type(type)
         definition = achievements.values.find { |candidate| candidate.stored_type == type }
         definition unless definition.nil? || inactive_reason(definition)
+      end
+
+      # Ignores letter case, like the ownership record: a database that compares
+      # without case would give both names the same awards and progress.
+      def legacy_class_for(type)
+        Achievement.registered_class_for(type) ||
+          Achievement.registered_achievements.find { |klass| klass.name.present? && klass.sti_name.casecmp?(type) }
       end
 
       def owner!(name, pattern, label)

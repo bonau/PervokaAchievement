@@ -216,12 +216,90 @@ RSpec.describe PervokaAchievement::PluginEvents do
 
     it 'validates a plugin packet again in the worker' do
       define(:approved)
-      [facts.except('note'), facts.merge('x' => 1), facts.merge('event_id' => 'x'), facts.merge('occurred_at' => nil),
-       facts.merge('subject_id' => 'x')].each { |values| job.perform_now(event, packet.merge(values)) }
-      expect(reasons).to eq(['invalid_schema'] * 5)
+      damaged = [facts.except('note'), facts.merge('x' => 1)]
+      damaged += [{ 'event_id' => 'x' }, { 'occurred_at' => nil }, { 'subject_id' => 'x' }, { 'actor_id' => user.id.to_s },
+                  { 'plugin_definitions' => nil }, { 'plugin_definitions' => 'sample_plugin:approved' },
+                  { 'plugin_definitions' => ['sample_plugin:approved', 'Other'] },
+                  { 'plugin_definitions' => ['sample_plugin:approved'] * 51 }].map { |change| facts.merge(change) }
+      damaged.each { |values| job.perform_now(event, packet.merge(values)) }
+      expect(reasons).to eq(['invalid_schema'] * damaged.size)
       job.perform_now('sample_plugin.removed.event', packet)
       expect(reasons.last).to eq('unknown_event')
       expect(user.achievements.where(type: 'sample_plugin:approved')).to be_empty
+    end
+
+    # Runs the emitted packets later, as a slow queue would.
+    def hold
+      held = []
+      allow(job).to receive(:perform_later) { |name, value| held << [name, JSON.parse(JSON.generate(value))] }
+      yield
+      allow(job).to receive(:perform_later) { |name, value| job.perform_now(name, value) || true }
+      held
+    end
+
+    def progress_of(type)
+      AchievementProgress.find_by(user_id: user.id, achievement_type: type)&.current_count
+    end
+
+    def unregister(key)
+      klass = api.external_achievements.delete(key)
+      Achievement.registered_achievements.delete(klass)
+      Object.send(:remove_const, klass.name)
+    end
+
+    ['sample_plugin.review.completed', 'wiki.updated'].each do |name|
+      it "never counts a late #{name} again after its former class was replaced" do
+        api.register_achievement(:legacy_review, target_count: 5)
+        definition = define(:review, event: name, target_count: 5, replaces: 'LegacyReviewAchievement')
+        late = hold do
+          Achievement.transaction do
+            name == event ? api.emit(name, user: user, subject_id: 1, facts: facts) : PervokaAchievement::DomainEvents.capture(user, name, user.id)
+          end
+          api.increment_progress(:legacy_review, user)
+        end
+        expect(late.sole.last['plugin_definitions']).to eq([])
+
+        unregister(:legacy_review)
+        api.adopt_type!('sample_plugin:review', 'LegacyReviewAchievement')
+        expect(PervokaAchievement::PluginDefinitions.inactive_reason(definition)).to be_nil
+        late.each { |packet_name, value| job.perform_now(packet_name, value) }
+        expect(progress_of('LegacyReviewAchievement')).to eq(1)
+      end
+    end
+
+    it 'does not count an event from before the type was adopted' do
+      define(:review, target_count: 5, replaces: 'LegacyReviewAchievement')
+      late = hold { emit }
+      api.adopt_type!('sample_plugin:review', 'LegacyReviewAchievement')
+      late.each { |name, value| job.perform_now(name, value) }
+      expect(progress_of('LegacyReviewAchievement')).to be_nil
+      emit
+      expect(progress_of('LegacyReviewAchievement')).to eq(1)
+    end
+
+    it 'counts an event only if the achievement is enabled both when it happens and in the worker' do
+      define(:review, target_count: 5)
+      setting = AchievementSetting.create!(achievement_type: 'sample_plugin:review', enabled: false)
+      while_disabled = hold { emit }
+      setting.update!(enabled: true)
+      while_enabled = hold { emit }
+      while_disabled.each { |name, value| job.perform_now(name, value) }
+      expect(progress(:review)).to be_nil
+
+      setting.update!(enabled: false)
+      while_enabled.each { |name, value| job.perform_now(name, value) }
+      expect(progress(:review)).to be_nil
+      setting.update!(enabled: true)
+      while_enabled.each { |name, value| job.perform_now(name, value) }
+      expect(progress(:review)).to eq(1)
+    end
+
+    it 'keeps the other awards of a core event when the definition lookup fails' do
+      define(:approved, event: 'wiki.updated')
+      allow(PervokaAchievement::PluginDefinitions).to receive(:effective_keys).and_raise(ActiveRecord::StatementInvalid)
+      late = hold { Achievement.transaction { PervokaAchievement::DomainEvents.capture(user, 'wiki.updated', user.id) } }
+      expect(late.sole.last['plugin_definitions']).to eq([])
+      expect(api.emit(event, user: user, subject_id: 1, facts: facts)).to be(false)
     end
 
     it 'leaves core packets unchanged when no plugin definition uses the event' do

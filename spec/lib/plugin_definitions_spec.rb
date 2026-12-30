@@ -137,6 +137,38 @@ RSpec.describe PervokaAchievement::PluginDefinitions do
       end
     end
 
+    # MySQL compares these names without case, so both would share one history.
+    [:class_first, :definition_first, :hand_written].each do |order|
+      it "lets a class win whose name differs only in letter case with #{order}" do
+        written = Class.new(Achievement) { define_singleton_method(:target_count) { 10 } } if order == :hand_written
+        steps = [-> { written ? stub_const('LegacyReviewAchievement', written) : api.register_achievement(:legacy_review, **options) },
+                 -> { define(replaces: 'LEGACYReviewAchievement', **options) }]
+        steps.reverse! if order == :definition_first
+        steps.each(&:call)
+        expect { api.adopt_type!('sample_plugin:reviewer', 'LEGACYReviewAchievement') }.to raise_error(ArgumentError, /letter case/)
+        # Also when the ownership was recorded before the class came back.
+        AchievementIdentity.adopt!('sample_plugin:reviewer', 'LEGACYReviewAchievement')
+        definition = api.definition('sample_plugin:reviewer')
+        expect(described_class.inactive_reason(definition)).to eq('legacy_class_present')
+        expect(described_class.effective_keys(event)).to eq([])
+
+        actor = User.find(2)
+        # Even a packet that names the definition must not award.
+        PervokaAchievement::DomainEventJob.perform_now(event, {
+          'actor_id' => actor.id, 'subject_id' => 1, 'occurred_at' => Time.current.utc.iso8601(6), 'schema_version' => 4,
+          'event_id' => SecureRandom.uuid, 'plugin_definitions' => ['sample_plugin:reviewer'],
+          'approved' => true, 'lines' => 1, 'note' => ''
+        })
+        expect(AchievementProgress.where(user_id: actor.id)).to be_empty
+        LegacyReviewAchievement.increment_progress_for(actor, increment: 10)
+        expect(actor.achievements.pluck(:type)).to include('LegacyReviewAchievement')
+        expect(AchievementProgress.find_by!(user_id: actor.id).achievement_type).to eq('LegacyReviewAchievement')
+        expect(actor.achievements.reload.find { |award| award.type == 'LegacyReviewAchievement' }.definition).to eq(LegacyReviewAchievement)
+      ensure
+        Achievement.registered_achievements.delete(written) if written
+      end
+    end
+
     it 'lets a hand-written subclass win too' do
       klass = Class.new(Achievement)
       stub_const('HandWrittenReviewAchievement', klass)

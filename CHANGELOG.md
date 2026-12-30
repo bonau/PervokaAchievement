@@ -14,6 +14,7 @@ All notable changes to PervokaAchievement are documented in this file.
 - Notification requests no longer write the session cookie, so a late answer cannot replace the session of a new sign-in in another tab.
 
 ### Upgrade notes
+- An event awards only definitions that are active both when it happens and in the worker. Event facts stay in the queue and out of the application log.
 - Back up first, run `redmine:plugins:migrate` (two new tables, no change to existing rows) and deploy web and worker processes together. Event schema stays at 4. Packets queued by an older version never award a plugin definition.
 - The 1.x interface is unchanged in this release and is removed in v2.0. See [migration guide](docs/V2_MIGRATION.md).
 

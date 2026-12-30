@@ -3,6 +3,8 @@ module PervokaAchievement
   # captured at commit time rather than mutable records or private text.
   class DomainEventJob < ActiveJob::Base
     queue_as :default
+    # Event facts belong in the queue only, never in the application log.
+    self.log_arguments = false
     retry_on ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout, wait: 5.seconds, attempts: 5
 
     def perform(event_name, facts)

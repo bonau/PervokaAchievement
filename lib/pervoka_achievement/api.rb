@@ -105,7 +105,11 @@ module PervokaAchievement
       # @return [AchievementIdentity]
       def adopt_type!(key, legacy_type)
         PluginDefinitions.owner!(key, PluginDefinitions::ACHIEVEMENT_KEY, 'achievement key')
-        AchievementIdentity.adopt!(key, PluginDefinitions.legacy_type!(legacy_type))
+        type = PluginDefinitions.legacy_type!(legacy_type)
+        registered = PluginDefinitions.legacy_class_for(type)
+        raise ArgumentError, 'a registered class has this type in another letter case' if registered && registered.sti_name != type
+
+        AchievementIdentity.adopt!(key, type)
       end
 
       # Award an externally-registered achievement to a user.

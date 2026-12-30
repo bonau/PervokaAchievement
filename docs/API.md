@@ -158,6 +158,10 @@ crash-proof nor exactly once.
 booleans, or strings up to 512 bytes. Integration code cannot emit a core event or set
 `actor_id`, `subject_id`, `event_id`, `occurred_at`, `schema_version` or `plugin_definitions`.
 
+An event can only award achievements that are defined, enabled and active both when it happens
+and when the worker runs. An event from before an upgrade is therefore never counted later.
+Facts are stored in your job queue, but are not written to the application log.
+
 **Repeats.** With a `dedup_key` (1 to 200 bytes of UTF-8, compared byte by byte), the same
 event, user and key count once for each achievement. Send the same facts with the same key;
 the system does not compare them. Without a key, every call is a new event. Progress only

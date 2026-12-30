@@ -90,8 +90,13 @@ Until step 3 has run, existing awards are readable as archived awards without th
 and nothing new is awarded (`identity_unbound`). If the old class is still registered it keeps
 handling the type (`legacy_class_present`). Both states are listed in **Administration →
 Achievement Settings**. A claimed type can never move to another key, also after your plugin
-is removed. Migrating `pervoka_achievement` down below version 13 deletes the ownership
-records; run the adopting migrations again afterwards.
+is removed. An event that was still in the queue when you replaced the class is not counted
+again, because the definition was not active when it happened.
+
+Going back to v1.4 (`redmine:plugins:migrate NAME=pervoka_achievement VERSION=12`) deletes the
+ownership records. After the next upgrade, Redmine still regards your adopting migration as
+done, so run it again: migrate your plugin down to the version before it
+(`NAME=my_plugin VERSION=<previous>`), then run `redmine:plugins:migrate`.
 
 ### Existing external identity migration acceptance
 

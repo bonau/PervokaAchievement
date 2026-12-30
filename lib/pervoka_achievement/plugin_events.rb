@@ -45,16 +45,19 @@ module PervokaAchievement
 
       # Runs in DomainEventJob with the actor's row locked.
       def evaluate(event_name, actor, facts)
-        definitions = selected_definitions(event_name, facts)
-        return if definitions.empty? || !actor.active? || !actor.logged?
+        keys = packet_keys(facts)
+        return if keys.nil? || !actor.active? || !actor.logged?
 
-        definitions.each { |definition| evaluate_one(definition, actor, facts) }
+        PluginDefinitions.for_event(event_name).each do |definition|
+          keys.include?(definition.key) ? evaluate_one(definition, actor, facts) : report_inactive(definition)
+        end
       end
 
       def valid_packet?(event_name, facts)
         definition = PluginDefinitions.event(event_name)
         return false unless definition && RuleEngine.current_packet_time(facts)
         return false unless RuleCatalog.type_valid?(facts['subject_id'], 'number')
+        return false unless facts['actor_id'].is_a?(Integer) && packet_keys(facts)
 
         plugin_facts = facts.except(*PluginDefinitions::RESERVED_FIELDS)
         valid_facts?(definition, plugin_facts) && JSON.generate(plugin_facts).bytesize <= MAX_PAYLOAD_BYTES
@@ -88,7 +91,7 @@ module PervokaAchievement
         {
           'actor_id' => user.id, 'subject_id' => subject_id, 'occurred_at' => Time.current.utc.iso8601(6),
           'schema_version' => RuleCatalog::SCHEMA_VERSION, 'event_id' => event_id(event_name, user, dedup_key),
-          'plugin_definitions' => PluginDefinitions.for_event(event_name).map(&:key)
+          'plugin_definitions' => PluginDefinitions.effective_keys(event_name)
         }.merge(snapshot)
       end
 
@@ -124,13 +127,21 @@ module PervokaAchievement
         "#{hex[0, 8]}-#{hex[8, 4]}-8#{hex[13, 3]}-#{variant}#{hex[17, 3]}-#{hex[20, 12]}"
       end
 
-      # Only what was already defined when the event happened, and still is.
-      # Packets queued by an older version have no list and so award nothing.
-      def selected_definitions(event_name, facts)
+      # The definitions that could award when the event happened. The worker
+      # awards only those that still can, so an event counted by a former class
+      # is never counted again. nil: an older or damaged packet, no award.
+      def packet_keys(facts)
         keys = facts['plugin_definitions']
-        return [] unless keys.is_a?(Array) && facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
+        return unless keys.is_a?(Array) && facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
+        return if keys.size > PluginDefinitions::MAX_ACHIEVEMENTS_PER_EVENT
 
-        PluginDefinitions.for_event(event_name).select { |definition| keys.include?(definition.key) }
+        keys if keys.all? { |key| key.is_a?(String) && PluginDefinitions::ACHIEVEMENT_KEY.match?(key) }
+      end
+
+      # After commit, so that a subscriber never runs in the source transaction.
+      def report_inactive(definition)
+        reason = PluginDefinitions.inactive_reason(definition)
+        report('event_failed', definition.event_name, reason, achievement_key: definition.key) if reason
       end
 
       # One savepoint per definition: its receipt, progress and award are
