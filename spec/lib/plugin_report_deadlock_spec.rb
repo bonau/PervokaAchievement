@@ -113,6 +113,22 @@ RSpec.describe 'Plugin report transaction boundaries', type: :model do
         end
       end
 
+      it 'keeps a source transaction whole that is not joinable, also around a savepoint' do
+        with_native_mysql_deadlock do |victim, later, conflict|
+          subscribe_pair('event_rejected', conflict, outcome)
+          AchievementSetting.transaction(joinable: false) do
+            victim.update_columns(custom_points: 8)
+            AchievementSetting.transaction { api.emit('sample_plugin.report.missing', user: @actor, subject_id: 1) }
+            expect(@hit + @written).to be_empty
+            later.update_columns(custom_points: 9)
+            raise ActiveRecord::Rollback
+          end
+          expect([victim, later].map { |row| row.reload.custom_points }).to eq([0, 0])
+          expect(@hit).to eq([ActiveRecord::Deadlocked])
+          expect(AchievementSetting.where(achievement_type: @written).count).to eq(1)
+        end
+      end
+
       it 'keeps all awards of the worker without a retry' do
         previous = job.queue_adapter
         adapter = ActiveJob::QueueAdapters::TestAdapter.new

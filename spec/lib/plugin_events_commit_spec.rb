@@ -136,6 +136,36 @@ RSpec.describe 'Plugin event delivery with real transactions', type: :model do
     ActiveSupport::Notifications.unsubscribe(subscriber)
   end
 
+  # Rails runs commit callbacks of a savepoint early inside such a transaction.
+  it 'waits for a transaction that is not joinable, whatever happens to savepoints inside it' do
+    seen = []
+    subscriber = ActiveSupport::Notifications.subscribe('event_rejected.pervoka_achievement') do |*, data|
+      seen << [data[:event_name].split('.').last, ActiveRecord::Base.connection.transaction_open?]
+    end
+    reject = ->(name) { api.emit("sample_plugin.unknown.#{name}", user: @actor, subject_id: 1) }
+    names = %w[direct committed rolledback nested inner]
+    [true, false].each do |committed|
+      seen.clear
+      User.transaction(joinable: false) do
+        reject.call('direct')
+        User.transaction { reject.call('committed') }
+        User.transaction do
+          reject.call('rolledback')
+          raise ActiveRecord::Rollback
+        end
+        User.transaction do
+          reject.call('nested')
+          User.transaction(requires_new: true, joinable: false) { User.transaction { reject.call('inner') } }
+        end
+        expect(seen).to be_empty
+        raise ActiveRecord::Rollback unless committed
+      end
+      expect(seen).to match_array(names.map { |name| [name, false] })
+    end
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
   it 'counts weighted redeliveries once under concurrent workers and awards once' do
     8.times { emit(10) }
     first = @packets.dup

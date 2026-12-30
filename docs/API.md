@@ -171,7 +171,7 @@ grows: there is no correction or reversal.
 
 **Diagnosis.** Subscribe to `event_rejected.pervoka_achievement` (rejection before acceptance) and
 `event_failed.pervoka_achievement` (a problem after acceptance) with
-`ActiveSupport::Notifications`. Subscribers run after the transaction that was open has ended, committed or not, so their own database work and errors cannot change it. The log line is written at once. The payload and the log hold only `event_name`,
+`ActiveSupport::Notifications`. Subscribers run after the transaction that was open has ended, committed or not, so their own database work and errors cannot change it. The log line is written at once. A test with transactional fixtures never ends its transaction: check the log line there, or test without them. The payload and the log hold only `event_name`,
 `achievement_key` and `reason`:
 
 | Reason | Meaning |

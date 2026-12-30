@@ -119,3 +119,5 @@ See [API.md](API.md) for full details.
 Other Redmine plugins can define achievements and subscribe to events. See [API.md](API.md) for the developer API reference.
 
 The settings page also lists what is not active: definitions of other plugins that wait for a migration, and stored awards that nothing defines any more, for example after a plugin was removed. These awards stay on the profiles. They add no points unless a point override is stored for their type.
+
+Types that differ only in letter case are different types. PostgreSQL can keep a setting for each. On MySQL there is room for one: when you change an achievement on this page and an old setting exists in another letter case, that setting takes the correct type and your values. An archived award in the old letter case then loses its custom points. Nothing changes while you leave the defaults.

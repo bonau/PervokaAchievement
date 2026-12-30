@@ -1,8 +1,14 @@
 module PervokaAchievement
   # One notification for ActiveSupport::Notifications subscribers. As a
-  # transaction participant, like CommittedEvent, it waits for the end of the
-  # outermost transaction on Redmine's main connection.
+  # transaction participant, it waits until no transaction at all is open on
+  # Redmine's main connection. That is stricter than after_commit in Rails,
+  # which ignores an outer transaction with joinable: false.
   class Diagnostic
+    # Transactional tests replace this, because their own transaction never ends.
+    def self.transaction_open?(connection)
+      connection.transaction_open?
+    end
+
     def initialize(name, payload)
       @name = name
       @payload = payload
@@ -10,7 +16,7 @@ module PervokaAchievement
 
     def deliver_after_transaction
       connection = ActiveRecord::Base.connection
-      if connection.current_transaction.joinable?
+      if self.class.transaction_open?(connection)
         connection.add_transaction_record(self)
       else
         deliver
@@ -25,11 +31,12 @@ module PervokaAchievement
 
     def before_committed!; end
 
+    # Rails calls these for a savepoint too, while the transaction around it is
+    # still open.
     def committed!(**_options)
-      deliver
+      deliver_after_transaction
     end
 
-    # After the rollback of a savepoint, the transaction around it is still open.
     def rolledback!(**_options)
       deliver_after_transaction
     end

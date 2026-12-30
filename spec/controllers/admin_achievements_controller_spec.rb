@@ -122,6 +122,12 @@ RSpec.describe AdminAchievementsController, type: :controller do
       expect(AchievementSetting.enabled?(definition)).to be(true)
       save.call(enabled: '0', custom_points: '30')
       expect(AchievementSetting.enabled?(definition)).to be(false)
+
+      # The old award in that spelling loses its points on MySQL, where the row moved.
+      moved = AchievementSetting.connection.adapter_name.match?(/mysql|trilogy/i)
+      old_award = Achievement.new(user: admin, type: 'createfirstissueachievement')
+      expect(old_award.definition.effective_points).to eq(moved ? nil : 77)
+      expect(AchievementSetting.count).to eq(moved ? 1 : 2)
     end
 
     it 'creates new setting rows' do
