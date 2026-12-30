@@ -44,6 +44,13 @@ class Achievement < ActiveRecord::Base
     registered_achievements.reverse_each.find { |klass| klass.name.present? && klass.sti_name == type_name }
   end
 
+  # What currently owns a stored type: a registered class first, otherwise an
+  # active plugin definition. nil means that nothing may issue it any more.
+  # registered_class_for keeps returning only classes, as STI requires.
+  def self.issuer_for(type_name)
+    registered_class_for(type_name) || PervokaAchievement::PluginDefinitions.active_for_type(type_name)
+  end
+
   def self.find_sti_class(type_name)
     klass = Achievement.registered_class_for(type_name)
     return klass if klass && (klass == self || klass < self)
@@ -54,7 +61,7 @@ class Achievement < ActiveRecord::Base
   private_class_method :find_sti_class
 
   def known_type_on_create
-    errors.add(:type, :invalid) if self[:type].present? && !Achievement.registered_class_for(self[:type])
+    errors.add(:type, :invalid) if self[:type].present? && !Achievement.issuer_for(self[:type])
   end
   private :known_type_on_create
 
@@ -110,7 +117,10 @@ class Achievement < ActiveRecord::Base
   # A custom award uses the base record with a stable foreign key, not a
   # dynamically generated STI subclass. Old classes remain usable in 1.x.
   def definition
-    custom_achievement_rule || (self.class == Achievement && self[:type].present? ? ArchivedDefinition.new(self[:type]) : self.class)
+    return custom_achievement_rule if custom_achievement_rule
+    return self.class unless instance_of?(Achievement) && self[:type].present?
+
+    PervokaAchievement::PluginDefinitions.active_for_type(self[:type]) || ArchivedDefinition.new(self[:type])
   end
 
   def self.definition_for(value)
@@ -138,6 +148,11 @@ class Achievement < ActiveRecord::Base
     custom.presence || I18n.t(definition.locale_prefix(field))
   end
 
+  # Stable identity for subscribers, independent of Ruby classes.
+  def achievement_key
+    definition.respond_to?(:key) ? definition.key : definition.name
+  end
+
   def publish_committed_award
     deliver_mail
     fire_unlocked_event
@@ -151,7 +166,8 @@ class Achievement < ActiveRecord::Base
 
   def fire_unlocked_event
     payload = { user: user, achievement: self, achievement_class: self.class }
-    payload[:achievement_definition] = definition if custom_achievement_rule_id?
+    payload[:achievement_key] = achievement_key
+    payload[:achievement_definition] = definition unless definition.is_a?(Class)
     PervokaAchievement::Api.fire_event(:achievement_unlocked, payload)
   rescue StandardError => error
     Rails.logger.error("PervokaAchievement committed award event failed (#{error.class})")

@@ -2,6 +2,22 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [1.5.0]
+
+### Added
+- Class-free plugin interface: `Api.define_event`, `Api.define_achievement`, `Api.emit`, `Api.definition` and `Api.adopt_type!`. Conditions use the existing closed rule engine; no class, callback or SQL is accepted.
+- Permanent ownership of an adopted 1.x achievement type, so a definition continues its awards, settings, progress and REST identity without rewriting them. Adoption works whichever plugin Redmine migrates first.
+- Weighted progress with `increment_field`, idempotent event keys, fixed reason codes in the log and in `ActiveSupport::Notifications`.
+- `achievement_key` in every `achievement_unlocked` payload. The settings page explains plugin definitions that are not active yet.
+
+### Changed
+- Notification requests no longer write the session cookie, so a late answer cannot replace the session of a new sign-in in another tab.
+
+### Upgrade notes
+- An event awards only definitions that are active both when it happens and in the worker. Event facts stay in the queue and out of the application log.
+- Back up first, run `redmine:plugins:migrate` (two new tables, no change to existing rows) and deploy web and worker processes together. Event schema stays at 4. Packets queued by an older version never award a plugin definition.
+- The 1.x interface is unchanged in this release and is removed in v2.0. See [migration guide](docs/V2_MIGRATION.md).
+
 ## [1.4.0]
 
 - Deliver committed achievement notifications to foreground Redmine pages via bounded same-origin checks, retaining next-page fallback.

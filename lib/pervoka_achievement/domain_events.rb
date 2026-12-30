@@ -12,6 +12,9 @@ module PervokaAchievement
         'occurred_at' => occurred_at.utc.iso8601(6),
         'schema_version' => RuleCatalog::SCHEMA_VERSION, 'event_id' => SecureRandom.uuid
       }.merge(facts)
+      # Fixes which plugin definitions could award when the event happened. The
+      # field is absent when none is declared and in every older packet.
+      payload['plugin_definitions'] = effective_keys(name) if PluginDefinitions.for_event(name).any?
       record.class.connection.add_transaction_record(CommittedEvent.new(name, payload))
     end
 
@@ -167,6 +170,15 @@ module PervokaAchievement
     rescue StandardError => error
       log_capture_failure('member.created', error)
     end
+
+    # A failed lookup must not cost the built-in and custom awards of the event.
+    def self.effective_keys(name)
+      PluginDefinitions.effective_keys(name)
+    rescue StandardError => error
+      Rails.logger.error("PervokaAchievement #{name} definition lookup failed (#{error.class})")
+      []
+    end
+    private_class_method :effective_keys
 
     def self.log_capture_failure(name, error)
       Rails.logger.error("PervokaAchievement #{name} snapshot failed (#{error.class})")

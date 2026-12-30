@@ -3,6 +3,17 @@
 <div class="contextual"><%= link_to l(:label_custom_achievements), admin_custom_achievements_path, class: "icon icon-settings" %></div>
 <p class="subtitle"><%= l(:text_achievement_admin_info) %></p>
 
+<% if @inactive_definitions.any? %>
+  <div class="flash warning" id="inactive-achievement-definitions">
+    <%= l(:text_achievement_definitions_inactive) %>
+    <ul>
+      <% @inactive_definitions.each do |definition, reason| %>
+        <li><%= definition.key %>: <%= l(:"text_achievement_definition_#{reason}") %></li>
+      <% end %>
+    </ul>
+  </div>
+<% end %>
+
 <%= form_tag(bulk_update_admin_achievements_path, method: :patch) do %>
   <div id="achievement-settings-scroll" class="achievement-settings-scroll" role="region"
        aria-labelledby="achievement-settings-heading" tabindex="0">

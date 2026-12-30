@@ -23,6 +23,7 @@ wait $SERVER_PID\n' > /usr/local/bin/e2e-start.sh && chmod +x /usr/local/bin/e2e
 USER redmine
 
 COPY --chown=redmine:redmine . /usr/src/redmine/plugins/pervoka_achievement
+COPY --chown=redmine:redmine e2e/fixtures/e2e_sample /usr/src/redmine/plugins/e2e_sample
 WORKDIR /usr/src/redmine
 
 RUN echo "gem 'rspec-rails', '~> 6.0', group: [:development, :test]" >> Gemfile.local && \

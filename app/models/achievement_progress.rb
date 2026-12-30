@@ -9,7 +9,7 @@ class AchievementProgress < ActiveRecord::Base
   end
 
   def target_count
-    achievement_class&.target_count
+    definition&.target_count
   end
 
   def percentage
@@ -24,7 +24,7 @@ class AchievementProgress < ActiveRecord::Base
 
   private
 
-  def achievement_class
-    Achievement.registered_class_for(achievement_type)
+  def definition
+    Achievement.issuer_for(achievement_type)
   end
 end

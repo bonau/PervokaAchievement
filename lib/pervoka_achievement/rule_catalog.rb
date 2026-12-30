@@ -36,6 +36,13 @@ module PervokaAchievement
     }.freeze
     MAX_ACTIVE_PER_EVENT = 100
     MAX_REPEATS = 1000
+
+    # Administrator-owned rules and the editor stay limited to EVENTS. Only
+    # code-owned definitions may read events that another plugin declared.
+    def self.fields_for(event)
+      EVENTS[event] || PluginDefinitions.event(event)&.then { |definition| COMMON_FIELDS.merge(definition.fields) }
+    end
+
     def self.ui
       EVENTS.each_with_object({}) do |(event, fields), result|
         result[event] = { fields: fields, aggregates: AGGREGATES.fetch(event, {}) }

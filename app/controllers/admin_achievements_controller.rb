@@ -6,7 +6,8 @@ class AdminAchievementsController < ApplicationController
   layout 'admin'
 
   def index
-    @achievement_classes = Achievement.registered_achievements
+    @achievement_classes = Achievement.registered_achievements + PervokaAchievement::PluginDefinitions.active
+    @inactive_definitions = PervokaAchievement::PluginDefinitions.inactive
     @settings = AchievementSetting.all.index_by(&:achievement_type)
   end
 

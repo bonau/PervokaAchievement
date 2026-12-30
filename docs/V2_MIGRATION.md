@@ -1,6 +1,6 @@
-# Preparing plugin integrations for v2.0 (v1.4)
+# Preparing plugin integrations for v2.0
 
-v1.4 **does not remove** legacy signatures, subclasses, registration, explicit
+v1.5 **does not remove** legacy signatures, subclasses, registration, explicit
 awards/progress, REST identifiers, or stored awards. New conditions should use the
 closed JSON rule engine. Before v2.0, inventory extension-owned achievements and
 the places where the extension calls `check_conditions_for`, `Api.register_achievement`,
@@ -29,32 +29,74 @@ Verify the rule with synthetic comments in an isolated instance, disable the
 legacy issuer and enable the new rule only at a coordinated cutover. Do not create
 a second enabled identity in a production database where the same achievement
 has already been awarded: the admin custom rule has a distinct `CustomRule:<id>`
-identity. If preserving an existing external class identity, retain the v1.x
-registration until the v2.0 identity migration is available. Do not delete or
+identity. If preserving an existing external class identity, use
+a class-free definition with `replaces` instead, as described below. Do not delete or
 relabel historical awards.
 
-## Planned class-free v2.0 contract
+## Class-free definitions, available since v1.5
 
-The following is a **proposed v2.0 replacement contract**, not a callable API in
-v1.4. Review it as part of the major release before deploying code that depends on
-it.
+v1.5 runs the new interface beside the unchanged 1.x interface, so a plugin can move before
+v2.0 removes the old one. [API.md](API.md#class-free-definitions-v15) lists every option.
 
-| 1.x integration | v2.0 replacement design |
+| 1.x integration | Replacement in v1.5 and v2.0 |
 |---|---|
-| `class MyAchievement < Achievement` plus patch invoking conditions | Code-owned rule definition with stable namespaced key; closed typed conditions on a committed event. |
-| `Api.register_achievement(:first_merge_request, ...)` (returns a dynamic class) | Register a data definition by plugin namespace + stable key, event, AST, display metadata and target. Return a definition/identity, not a Ruby class. |
-| `Api.award` / `increment_progress` used as a synchronous condition path | Emit a catalog-defined committed event with bounded typed facts and unique event ID. The rule engine evaluates and applies award/progress with the same idempotency guarantees as built-ins. |
-| `Api.on(:achievement_unlocked)` | Retain the committed subscriber event and expose the class-free definition/identity; do not require matching a class. |
-| REST `type`, `name`, award ID | Preserve legacy type/name and award IDs through the explicit definition map. |
+| `class MyAchievement < Achievement` plus a patch invoking conditions | `Api.define_event` and `Api.define_achievement`, then `Api.emit` where the patch was. |
+| `Api.register_achievement(:key, ...)` (returns a class) | `Api.define_achievement('plugin:key', ...)` (returns a frozen descriptor). |
+| `Api.award(:key, user)` (returns the award) | `Api.emit` with the condition `{"always":true}`. Awards are asynchronous: to act on one, subscribe to `achievement_unlocked` and compare `achievement_key`. |
+| `Api.increment_progress(:key, user, increment: n)` | `target_count` with `increment_field`, for positive increments. |
+| `Api.registered?`, `Api.registered_keys` | `Api.definition('plugin:key')`. |
+| Comparing `payload[:achievement_class]` | Comparing `payload[:achievement_key]`. |
 
-A plugin-specific event (e.g. `my_plugin.merge_request.completed`) needs a
-trusted, code-owned catalog entry with recipient, declared scalar types and
-bounded fields. The producer publishes only after actual commit; no executable
-condition, arbitrary field chain, SQL text or callback is accepted from an
-administrator. The same RuleExpression evaluates all conditions. Repeated
-delivery of the same event must not inflate progress. This capability is a
-v2.0 interface requirement, not an invitation to use internal v1.4 model hooks
-as a public event API.
+Negative corrections and reversals have no replacement yet. Describe your case in an issue
+before v2.0 if you depend on them.
+
+### Moving an existing achievement
+
+Suppose `register_achievement(:code_reviewer, target_count: 1000, points: 15)` is in use.
+
+1. Remove the registration (or the subclass) and every `award`/`increment_progress` call.
+2. Define the event and the achievement with the same options, and name the old type:
+
+   ```ruby
+   PervokaAchievement::Api.define_achievement 'my_plugin:code_reviewer',
+     event: 'my_plugin.merge_request.completed', condition: { 'always' => true },
+     target_count: 1000, increment_field: 'lines', points: 15,
+     replaces: 'CodeReviewerAchievement'
+   ```
+
+3. Claim the old type in a migration of **your** plugin:
+
+   ```ruby
+   class AdoptCodeReviewer < ActiveRecord::Migration[6.1]
+     def up
+       PervokaAchievement::Api.adopt_type!('my_plugin:code_reviewer', 'CodeReviewerAchievement')
+     end
+
+     def down; end # ownership is permanent
+   end
+   ```
+
+   Redmine migrates plugins in the order of their IDs. `adopt_type!` also works when your
+   plugin comes before `pervoka_achievement`, on an upgrade and on a new installation. It is
+   safe to repeat. A conflict raises `ArgumentError`, stops the migration and changes nothing.
+
+4. Test with a copy of the database, then stop and drain the workers, run
+   `redmine:plugins:migrate` and start web and worker processes together.
+
+Existing awards, dates, settings, progress, notification state, locale keys and the REST
+`type` and `name` stay as they are; no row is rewritten. A disabled achievement stays disabled.
+
+Until step 3 has run, existing awards are readable as archived awards without their points,
+and nothing new is awarded (`identity_unbound`). If the old class is still registered it keeps
+handling the type (`legacy_class_present`). Both states are listed in **Administration →
+Achievement Settings**. A claimed type can never move to another key, also after your plugin
+is removed. An event that was still in the queue when you replaced the class is not counted
+again, because the definition was not active when it happened.
+
+Going back to v1.4 (`redmine:plugins:migrate NAME=pervoka_achievement VERSION=12`) deletes the
+ownership records. After the next upgrade, Redmine still regards your adopting migration as
+done, so run it again: migrate your plugin down to the version before it
+(`NAME=my_plugin VERSION=<previous>`), then run `redmine:plugins:migrate`.
 
 ### Existing external identity migration acceptance
 
