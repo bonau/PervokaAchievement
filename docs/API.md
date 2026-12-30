@@ -142,6 +142,8 @@ key is permanent. Text comes from your plugin's locale files under
 definition returns the existing one; a different definition of the same name is an error. Both
 define methods return a frozen descriptor. `Api.definition(key)` finds it later.
 
+**Outer transactions.** Events follow `after_commit` of Rails: inside a transaction opened with `joinable: false`, they are sent when a transaction nested in it is committed, even if the outer one is rolled back later. Do not nest `emit` or a tracked save that way.
+
 **What `emit` returns.** Ordinary validation and delivery failures return false without raising.
 A transient database failure inside an open transaction is re-raised so its owner can roll back or retry the complete transaction. Never rescue that error merely to continue saving in the same transaction: InnoDB may already have rolled back all of it. After-commit diagnostic failures do not fail the already committed request.
 
