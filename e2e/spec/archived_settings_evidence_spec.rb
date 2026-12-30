@@ -9,7 +9,13 @@ RSpec.describe 'Archived settings evidence', type: :feature do
       fill_in 'new_password_confirmation', with: 'Admin12345!'
       find('input[type="submit"]').click
     end
-    visit '/admin/achievements'
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+    loop do
+      visit '/admin/achievements'
+      break if page.has_css?('#undefined-achievement-types', wait: 0)
+      break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+      sleep 0.5
+    end
     expect(page).to have_css('#undefined-achievement-types')
     within('#undefined-achievement-types') do
       expect(page).to have_css('li', count: 5)
