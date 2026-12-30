@@ -159,7 +159,7 @@ class Achievement < ActiveRecord::Base
   end
 
   def deliver_mail
-    Mailer.achievement_unlocked(user, self).deliver_later
+    Mailer.achievement_unlocked(user, id).deliver_later
   rescue StandardError => error
     Rails.logger.error("PervokaAchievement award notification enqueue failed (#{error.class})")
   end

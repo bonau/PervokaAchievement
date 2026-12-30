@@ -109,3 +109,19 @@ metadata or change scores retrospectively. Test a real previous-release backup,
 mixed old event packets, external API handoff, disabled rule, concurrent replay
 and all known recipients through the new engine. Existing historical duplicate
 awards require an explicit policy and must not be silently deleted.
+
+## Prepare in v1.6 before removing STI
+
+From the Redmine root, run `bundle exec rake pervoka_achievement:legacy_inventory`
+while still on v1.6. This read-only advisory scan lists plugin-relative paths,
+line numbers, and legacy interface tokens, including the 21 built-in class
+names, `check_achievement` and `achievement_class`. Dynamic calls and excluded
+or oversized files require manual review. It does not execute plugin code or
+automatically modify an integration. Resolve every finding that is an actual
+legacy dependency before upgrading; test a copy of your installation.
+
+v1.6 enqueues notification mail with a scalar achievement ID, and accepts the
+old object argument so existing queued messages can still finish. Stop producers
+and drain the mail queue **while on v1.6** before removing the achievement classes
+in v2.0. An older GlobalID referencing a removed class cannot deserialize after
+the upgrade. Coordinate web/worker shutdown and backup.
