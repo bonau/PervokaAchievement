@@ -2,8 +2,6 @@ require_relative '../spec_helper'
 
 # Uses the real Active Job log subscriber and a real logger.
 RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
-  include ActiveJob::TestHelper
-
   fixtures :users, :email_addresses
 
   let(:output) { StringIO.new }
@@ -15,12 +13,18 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
 
   around do |example|
     loggers = [ActiveJob::Base.logger, Rails.logger]
+    queue = described_class.queue_adapter
+    # Also performs scheduled jobs at once, so retries run to the end.
+    described_class.queue_adapter = ActiveJob::QueueAdapters::TestAdapter.new.tap do |adapter|
+      adapter.perform_enqueued_jobs = adapter.perform_enqueued_at_jobs = true
+    end
     logger = ActiveSupport::Logger.new(output)
     logger.level = Logger::DEBUG
     ActiveJob::Base.logger = Rails.logger = logger
     example.run
   ensure
     ActiveJob::Base.logger, Rails.logger = loggers
+    described_class.queue_adapter = queue
     described_class.log_arguments = false
   end
 
@@ -33,7 +37,7 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
   after { PervokaAchievement::Api.reset! }
 
   def run_queue
-    perform_enqueued_jobs { described_class.perform_later('sample_plugin.note.added', packet) }
+    described_class.perform_later('sample_plugin.note.added', packet)
   end
 
   it 'keeps event facts out of the enqueue and perform lines' do

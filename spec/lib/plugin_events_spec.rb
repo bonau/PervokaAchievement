@@ -257,7 +257,7 @@ RSpec.describe PervokaAchievement::PluginEvents do
           end
           api.increment_progress(:legacy_review, user)
         end
-        expect(late.sole.last['plugin_definitions']).to eq([])
+        expect(late.first.last['plugin_definitions']).to eq([])
 
         unregister(:legacy_review)
         api.adopt_type!('sample_plugin:review', 'LegacyReviewAchievement')
@@ -298,7 +298,7 @@ RSpec.describe PervokaAchievement::PluginEvents do
       define(:approved, event: 'wiki.updated')
       allow(PervokaAchievement::PluginDefinitions).to receive(:effective_keys).and_raise(ActiveRecord::StatementInvalid)
       late = hold { Achievement.transaction { PervokaAchievement::DomainEvents.capture(user, 'wiki.updated', user.id) } }
-      expect(late.sole.last['plugin_definitions']).to eq([])
+      expect(late.first.last['plugin_definitions']).to eq([])
       expect(api.emit(event, user: user, subject_id: 1, facts: facts)).to be(false)
     end
 

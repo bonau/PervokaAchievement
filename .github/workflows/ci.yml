@@ -139,7 +139,7 @@ jobs:
           bundle exec rake redmine:plugins:migrate
           bundle exec rake redmine:plugins:migrate NAME=aaa_adoption_sample VERSION=0
           bundle exec rake redmine:plugins:migrate
-          bundle exec rails runner 'c = ActiveRecord::Base.connection; abort "Not adopted once" unless AchievementIdentity.bindings == {"aaa_adoption_sample:first" => "AdoptionSampleAchievement"}; abort "Unique indexes missing" unless c.indexes("achievement_identities").select(&:unique).map(&:name).sort == %w[idx_achievement_identity_key idx_achievement_identity_type]; abort "Receipts missing" unless AchievementEventReceipt.table_exists?; award = User.find_by!(login: "adoption_ci").achievements.sole; abort "Definition lost" unless award.achievement_key == "aaa_adoption_sample:first" && award.type == "AdoptionSampleAchievement"; puts "Refused, repeated and adopted once on #{c.adapter_name}"'
+          bundle exec rails runner 'c = ActiveRecord::Base.connection; abort "Not adopted once" unless AchievementIdentity.bindings == {"aaa_adoption_sample:first" => "AdoptionSampleAchievement"}; abort "Unique indexes missing" unless c.indexes("achievement_identities").select(&:unique).map(&:name).sort == %w[idx_achievement_identity_key idx_achievement_identity_type]; abort "Receipts missing" unless AchievementEventReceipt.table_exists?; awards = User.find_by!(login: "adoption_ci").achievements.to_a; award = awards.first; abort "Definition lost" unless awards.one? && award.achievement_key == "aaa_adoption_sample:first" && award.type == "AdoptionSampleAchievement"; puts "Refused, repeated and adopted once on #{c.adapter_name}"'
 
       - name: Upload Test Results
         uses: actions/upload-artifact@v7
