@@ -8,8 +8,10 @@ def pervoka_snapshot
   end
   awards = Achievement.order(:id).map do |award|
     definition = award.definition
-    [award.id, award.achievement_key, definition.name, definition.category, definition.tier, definition.effective_points,
-     %i[title description quote].map { |field| Achievement.text_for(award, field) }]
+    # v1.6 showed "Translation missing" for a row without any identity.
+    untyped = award[:type].blank? && award.custom_achievement_rule_id.nil?
+    texts = %i[title description quote].map { |field| Achievement.text_for(award, field) } unless untyped
+    [award.id, award.achievement_key, definition.name, definition.category, definition.tier, definition.effective_points, texts]
   end
   Setting.rest_api_enabled = '1'
   admin = User.find_by!(login: 'admin')

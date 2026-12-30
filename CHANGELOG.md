@@ -17,6 +17,7 @@ Read the [migration guide](docs/V2_MIGRATION.md) before upgrading. Redmine does 
 - The settings page lists stored awards that nothing defines any more, with their number.
 
 ### Fixed
+- An old award without any type shows "Archived achievement" instead of "Translation missing".
 - On MySQL, a diagnostic subscriber that rescued a deadlock itself could leave a source change or a delivery half saved. The whole transaction is now rolled back, and the job retried.
 
 ### Upgrade notes
