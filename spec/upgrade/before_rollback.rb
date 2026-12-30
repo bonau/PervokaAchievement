@@ -10,7 +10,7 @@ person = User.create!(login: 'rollback_ci', firstname: 'Synthetic', lastname: 'C
 sample = -> { api.emit('aaa_adoption_sample.sample.done', user: person, subject_id: 1, facts: { 'amount' => 1 }) || abort('Refused') }
 comment = lambda do
   Journal.transaction do
-    PervokaAchievement::DomainEvents.capture(person, 'journal.created', person.id, 'notes_present' => true, 'notes_length' => 9)
+    PervokaAchievement::DomainEvents.capture(person, 'journal.created', person.id, { 'notes_present' => true, 'notes_length' => 9 })
   end
 end
 
@@ -30,9 +30,9 @@ sample.call
 comment.call
 Issue.transaction do
   PervokaAchievement::DomainEvents.capture(person, 'issue.created', person.id,
-    'first_issue' => true, 'bug' => false, 'multi_tracker' => false, 'tracker_id' => 1, 'tracker_name' => 'Feature',
-    'tracker_name_normalized' => 'feature', 'project_id' => 1, 'author_id' => person.id, 'priority_position' => 1,
-    'distinct_trackers_by_author' => 1)
+    { 'first_issue' => true, 'bug' => false, 'multi_tracker' => false, 'tracker_id' => 1, 'tracker_name' => 'Feature',
+      'tracker_name_normalized' => 'feature', 'project_id' => 1, 'author_id' => person.id, 'priority_position' => 1,
+      'distinct_trackers_by_author' => 1 })
 end
 queued = queue.enqueued_jobs.map { |entry| entry.select { |key, _| key.is_a?(String) } }
 abort "Queue: #{queued.size}" unless queued.size == 4 && queued.to_json.scan('"schema_version":5').size == 3
