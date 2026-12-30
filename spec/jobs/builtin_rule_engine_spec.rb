@@ -75,7 +75,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
   end
 
   CASES.each_with_index do |(event, facts, expected), index|
-    [nil, 2, 3, 4].each do |version|
+    [nil, 2, 3, 4, 5].each do |version|
       it "matches case #{index + 1} (#{event}, packet #{version || '1.1'})" do
         # v1.1 jobs do not have raw fields introduced in v1.2/1.3.
         captured = if version.nil?
@@ -87,7 +87,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
         User.current = other
         event_packet = packet(captured, version: version)
         2.times { PervokaAchievement::DomainEventJob.perform_now(event, event_packet) }
-        expect(actor.achievements.pluck(:type)).to match_array(version == 4 ? expected : expected - ['PriorityExpertAchievement'])
+        expect(actor.achievements.pluck(:type)).to match_array([4, 5].include?(version) ? expected : expected - ['PriorityExpertAchievement'])
         expect(other.achievements).to be_empty
       ensure
         User.current = nil
@@ -177,6 +177,23 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
       expect(first_rule.achievements.count).to eq(1)
       expect(later_rule.achievements.count).to eq(1)
     end
+  end
+
+  it 'finalizes schema-five candidates in the worker without reinterpreting schema-four facts' do
+    rule = CustomAchievementRule.create!(title: 'Only first', description: 'Synthetic', enabled: true,
+      event_name: 'issue.created', condition_json: { field: 'first_issue', op: 'eq', value: true }.to_json)
+    t = Time.current + 1.second
+    later = packet({ 'first_issue' => false }, version: 5).merge('occurred_at' => (t + 1.second).iso8601(6))
+    first = packet({ 'first_issue' => true }, version: 5).merge('occurred_at' => t.iso8601(6))
+    job = PervokaAchievement::DomainEventJob
+    job.perform_now('issue.created', later)
+    expect(rule.achievements.count).to eq(0)
+    2.times { job.perform_now('issue.created', first) }
+    expect(rule.achievements.count).to eq(1)
+    expect(FirstAchievementOccurrence.find_by!(user_id: actor.id, event_kind: 'issue.created').claimed_event_id).to eq(first['event_id'])
+    old = packet({ 'first_love' => true }, version: 4)
+    job.perform_now('issue.assigned', old)
+    expect(FirstAchievementOccurrence.where(user_id: actor.id, event_kind: 'issue.assigned')).to be_empty
   end
 
   it 'awards missing milestones to existing users even when the strict flags are false' do

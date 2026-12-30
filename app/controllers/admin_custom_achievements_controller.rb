@@ -27,7 +27,14 @@ class AdminCustomAchievementsController < ApplicationController
   def update
     # Serialize disable/re-enable against evaluation. Already-committed
     # awards are preserved; a disabled rule cannot consume queued events.
-    saved = @rule.with_lock { @rule.update(rule_params) }
+    saved = @rule.with_lock do
+      updates = rule_params
+      %i[title description quote].each do |field|
+        next unless updates.key?(field)
+        updates.delete(field) if PervokaAchievement::DisplayText.unchanged?(@rule[field], updates[field])
+      end
+      @rule.update(updates)
+    end
     if saved
       flash[:notice] = l(:notice_successful_update)
       redirect_to edit_admin_custom_achievement_path(@rule)

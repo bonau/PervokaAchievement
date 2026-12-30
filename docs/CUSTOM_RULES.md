@@ -104,3 +104,19 @@ missing milestone once. v1.4 retains schema 4.
 See [Built-in rules](BUILTIN_RULES.md) for the mapping, supported packet versions, and v2.0
 migration boundary. Existing programmatic registrations, awards, progress and subscribers
 remain supported throughout 1.x.
+
+### Schema 5 (v1.6)
+
+The source transaction reads retained issue/journal history and captures a candidate, without
+writing a first-occurrence marker. After commit, the worker serializes observations using the
+same actor lock as awards. The marker records a claimed event ID and the earliest known
+non-first time at microsecond precision. A later-delivered candidate can count if it occurred
+strictly before the known non-first time and nobody claimed the first. Replays of the claimed
+event keep their original result; two concurrent eligible candidates compete for one claim.
+An unknown observation stays unknown. Old markers are authoritative and schema 4 and earlier
+packets retain their old interpretation; the worker does not re-read historical facts.
+
+This is the first observable event, not a guarantee of the earliest event in wall-clock
+order across concurrent or delayed transactions. A lost queue message can lose the observation;
+deleted or unrecorded records cannot be recovered. Stop web producers and workers, back up,
+drain pending work and deploy them together. A v1.5 worker cannot interpret schema 5.

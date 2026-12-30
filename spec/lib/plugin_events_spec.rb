@@ -204,7 +204,7 @@ RSpec.describe PervokaAchievement::PluginEvents do
 
     it 'never awards a plugin definition from a core packet that predates it' do
       define(:approved, event: 'issue.closed')
-      [2, 3, 4].each do |version|
+      [2, 3, 4, 5].each do |version|
         job.perform_now('issue.closed', packet.except('plugin_definitions').merge('schema_version' => version))
       end
       job.perform_now('issue.closed', packet.merge('plugin_definitions' => ['sample_plugin:another']))

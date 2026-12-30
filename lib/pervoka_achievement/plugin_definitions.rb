@@ -20,6 +20,7 @@ module PervokaAchievement
     ACHIEVEMENT_KEY = /\A(#{SLUG}):(#{SLUG})\z/
     FIELD_NAME = /\A#{SLUG}\z/
     LEGACY_TYPE = /\A[A-Z]\w*(?:::[A-Z]\w*)*\z/
+    BINDING_SCOPE = :pervoka_achievement_binding_scope
     RESERVED_FIELDS = %w[actor_id subject_id event_id occurred_at schema_version plugin_definitions].freeze
 
     class EventDefinition
@@ -101,6 +102,30 @@ module PervokaAchievement
     end
 
     class << self
+      # Lazy request/job-local snapshot. Read inside the caller's savepoint;
+      # a failed lookup is never cached, and no snapshot leaks across requests.
+      def with_binding_snapshot
+        return yield if Thread.current[BINDING_SCOPE]
+
+        Thread.current[BINDING_SCOPE] = {}
+        begin
+          yield
+        ensure
+          Thread.current[BINDING_SCOPE] = nil
+        end
+      end
+
+      def bindings
+        scope = Thread.current[BINDING_SCOPE]
+        return AchievementIdentity.bindings unless scope
+
+        scope[:bindings] ||= AchievementIdentity.bindings.freeze
+      end
+
+      def invalidate_binding_snapshot!
+        Thread.current[BINDING_SCOPE]&.delete(:bindings)
+      end
+
       def events
         @events ||= {}.freeze
       end
@@ -152,11 +177,13 @@ module PervokaAchievement
         declared = for_event(event_name)
         return [] if declared.empty?
 
-        Achievement.transaction(requires_new: true) do
-          disabled = AchievementSetting.where(achievement_type: declared.map(&:stored_type), enabled: false)
-                                       .pluck(:achievement_type)
-          declared.reject { |definition| disabled.include?(definition.stored_type) || inactive_reason(definition) }
-                  .map(&:key)
+        with_binding_snapshot do
+          Achievement.transaction(requires_new: true) do
+            disabled = AchievementSetting.where(achievement_type: declared.map(&:stored_type), enabled: false)
+                                         .pluck(:achievement_type)
+            declared.reject { |definition| disabled.include?(definition.stored_type) || inactive_reason(definition) }
+                    .map(&:key)
+          end
         end
       end
 
@@ -167,7 +194,7 @@ module PervokaAchievement
         return 'legacy_class_present' if legacy_class_for(definition.stored_type)
         return unless definition.replaces
 
-        'identity_unbound' unless AchievementIdentity.bindings[definition.key] == definition.replaces
+        'identity_unbound' unless bindings[definition.key] == definition.replaces
       end
 
       def active

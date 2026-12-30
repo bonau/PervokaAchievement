@@ -141,6 +141,7 @@ class Achievement < ActiveRecord::Base
              when :description then setting&.custom_description
              when :quote then setting&.custom_quote
              end
+    custom = PervokaAchievement::DisplayText.plain(custom) if custom.present?
     if definition.is_a?(ArchivedDefinition)
       return custom.presence || I18n.t(definition.locale_prefix(field), type: definition.name,
         default: field.to_sym == :title ? definition.name : '')
@@ -159,7 +160,7 @@ class Achievement < ActiveRecord::Base
   end
 
   def deliver_mail
-    Mailer.achievement_unlocked(user, self).deliver_later
+    Mailer.achievement_unlocked(user, id).deliver_later
   rescue StandardError => error
     Rails.logger.error("PervokaAchievement award notification enqueue failed (#{error.class})")
   end

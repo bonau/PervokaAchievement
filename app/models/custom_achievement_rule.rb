@@ -52,9 +52,9 @@ class CustomAchievementRule < ActiveRecord::Base
 
   def display_text(field)
     case field.to_sym
-    when :title then title
-    when :description then description
-    when :quote then quote
+    when :title then PervokaAchievement::DisplayText.plain(title)
+    when :description then PervokaAchievement::DisplayText.plain(description)
+    when :quote then PervokaAchievement::DisplayText.plain(quote)
     end
   end
 
@@ -79,9 +79,11 @@ class CustomAchievementRule < ActiveRecord::Base
   end
 
   def sanitize_text
-    self.title = strip_tags(title.to_s).strip
-    self.description = strip_tags(description.to_s).strip
-    self.quote = strip_tags(quote.to_s).strip
+    %i[title description quote].each do |field|
+      next unless new_record? || will_save_change_to_attribute?(field)
+
+      self[field] = strip_tags(self[field].to_s).strip
+    end
   end
 
   def record_enablement

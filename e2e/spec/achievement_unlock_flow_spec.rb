@@ -260,11 +260,13 @@ RSpec.describe 'Achievement Unlock Flow' do
         (() => {
           const panel = document.getElementById('achievement-settings-scroll');
           const root = document.documentElement;
-          if (panel.scrollWidth <= panel.clientWidth || root.scrollWidth > root.clientWidth + 2) return false;
-          panel.scrollLeft = panel.scrollWidth;
-          const canScroll = panel.scrollLeft > 0;
-          panel.scrollLeft = 0;
-          return canScroll;
+          if (panel.scrollWidth > panel.clientWidth + 2 || root.scrollWidth > root.clientWidth + 2) return false;
+          const row = panel.querySelector('tbody tr');
+          const cells = Array.from(row.querySelectorAll('td'));
+          const controls = Array.from(row.querySelectorAll('input:not([type=hidden])'));
+          return cells.every(cell => cell.dataset.label) &&
+            cells.every((cell, i) => i === 0 || cell.getBoundingClientRect().top >= cells[i-1].getBoundingClientRect().bottom - 1) &&
+            controls.every(control => control.getBoundingClientRect().right <= panel.getBoundingClientRect().right + 1);
         })()
       JS
     end
@@ -278,6 +280,19 @@ RSpec.describe 'Achievement Unlock Flow' do
       expect(page).to have_css('li', text: 'e2e_sample:current_helper: its previous class is still registered')
     end
     expect(page).to have_no_css('#inactive-achievement-definitions', text: 'careful_reviewer')
+    contrast = page.evaluate_script(<<~JS)
+      (() => {
+        const style = getComputedStyle(document.getElementById('inactive-achievement-definitions'));
+        const luminance = color => color.match(/\\d+/g).slice(0,3).map(Number).map(value => {
+          const n = value / 255;
+          return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4;
+        }).reduce((sum, n, i) => sum + n * [.2126,.7152,.0722][i], 0);
+        const values = [luminance(style.color), luminance(style.backgroundColor)].sort((a,b) => a-b);
+        return (values[1]+.05)/(values[0]+.05);
+      })()
+    JS
+    expect(contrast).to be >= 4.5
+    puts "    Inactive-definition text contrast: #{contrast.round(2)}:1"
     expect(page).to have_no_css('table.list tbody tr', text: 'former_reviewer')
     active_row = find('table.list tbody tr', text: 'Careful Reviewer')
     expect(active_row).to have_css('.tier_silver')
@@ -651,7 +666,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     take_screenshot('25_member_leaderboard_private_profile')
 
     puts "\n  Phase 17: live committed notification to an already-open member page"
-    live_title = 'Live: Ready!'
+    live_title = 'Live: R&D Ready!'
     fallback_title = 'Recovered notification'
     member_path = page.current_path
     page.execute_script('window.pervokaSamePageProof = "member-page-stays-open"')

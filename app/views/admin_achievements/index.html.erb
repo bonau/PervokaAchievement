@@ -36,44 +36,44 @@
           <% setting = @settings[klass.name] || AchievementSetting.new(enabled: true) %>
           <% seed = PervokaAchievement::BuiltinRules.for_type(klass.name) %>
           <tr class="<%= cycle('odd', 'even') %>"<% if seed %> data-rule-source="builtin"<% end %>>
-            <td class="center">
+            <td class="center" data-label="<%= l(:field_enabled) %>">
               <%= hidden_field_tag "settings[#{klass.name}][enabled]", '0' %>
               <label class="sr-only" for="settings_<%= klass.parameter_name %>_enabled"><%= l(:field_enabled) %> - <%= l(klass.locale_prefix(:title)) %></label>
               <%= check_box_tag "settings[#{klass.name}][enabled]", '1', setting.enabled?, id: "settings_#{klass.parameter_name}_enabled" %>
             </td>
-            <td>
+            <td class="achievement-setting-name" data-label="<%= l(:label_achievement_name) %>">
               <%= l(klass.locale_prefix(:title)) %>
               <br /><span class="description"><%= klass.parameter_name %></span>
               <% if seed %>
                 <br /><span class="description"><%= l(:label_builtin_rule) %>: <%= seed.event_name %></span>
               <% end %>
             </td>
-            <td><%= l(:"achievement.category.#{klass.category}") %></td>
-            <td><span class="achievement_tier tier_<%= klass.tier %>"><%= l(:"achievement.tier.#{klass.tier}") %></span></td>
-            <td>
+            <td data-label="<%= l(:label_achievement_category) %>"><%= l(:"achievement.category.#{klass.category}") %></td>
+            <td data-label="<%= l(:label_achievement_tier) %>"><span class="achievement_tier tier_<%= klass.tier %>"><%= l(:"achievement.tier.#{klass.tier}") %></span></td>
+            <td data-label="<%= l(:label_achievement_tags) %>">
               <% klass.tags.each do |tag| %>
                 <span class="achievement_tag tag_<%= tag %>"><%= l(:"achievement.tag.#{tag}") %></span>
               <% end %>
             </td>
-            <td>
+            <td data-label="<%= l(:label_achievement_points) %>">
               <%= number_field_tag "settings[#{klass.name}][custom_points]",
                                    setting.respond_to?(:custom_points) ? setting.custom_points : nil,
-                                   placeholder: klass.points, min: 0, style: 'width: 60px' %>
+                                   'aria-label': "#{l(:label_achievement_points)} - #{l(klass.locale_prefix(:title))}", placeholder: klass.points, min: 0, style: 'width: 60px' %>
             </td>
-            <td>
+            <td data-label="<%= l(:label_achievement_custom_title) %>">
               <%= text_field_tag "settings[#{klass.name}][custom_title]",
-                                 setting.custom_title,
-                                 placeholder: l(klass.locale_prefix(:title)), size: 25 %>
+                                 PervokaAchievement::DisplayText.plain(setting.custom_title),
+                                 'aria-label': "#{l(:label_achievement_custom_title)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:title)), size: 25 %>
             </td>
-            <td>
+            <td data-label="<%= l(:label_achievement_custom_description) %>">
               <%= text_field_tag "settings[#{klass.name}][custom_description]",
-                                 setting.custom_description,
-                                 placeholder: l(klass.locale_prefix(:description)), size: 35 %>
+                                 PervokaAchievement::DisplayText.plain(setting.custom_description),
+                                 'aria-label': "#{l(:label_achievement_custom_description)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:description)), size: 35 %>
             </td>
-            <td>
+            <td data-label="<%= l(:label_achievement_custom_quote) %>">
               <%= text_field_tag "settings[#{klass.name}][custom_quote]",
-                                 setting.custom_quote,
-                                 placeholder: l(klass.locale_prefix(:quote)), size: 30 %>
+                                 PervokaAchievement::DisplayText.plain(setting.custom_quote),
+                                 'aria-label': "#{l(:label_achievement_custom_quote)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:quote)), size: 30 %>
             </td>
           </tr>
         <% end %>

@@ -1,4 +1,8 @@
 class AchievementsController < ApplicationController
+  around_action do |_controller, action|
+    PervokaAchievement::PluginDefinitions.with_binding_snapshot { action.call }
+  end
+
   # Explicitly retain Redmine's default browser-session forgery protection.
   protect_from_forgery with: :exception, prepend: true
   before_action :require_login
@@ -96,7 +100,7 @@ class AchievementsController < ApplicationController
       target_count: klass.target_count,
     }
     if klass.is_a?(CustomAchievementRule)
-      result.merge!(title: klass.title, description: klass.description, quote: klass.quote)
+      result.merge!(title: klass.display_text(:title), description: klass.display_text(:description), quote: klass.display_text(:quote))
     end
     result
   end

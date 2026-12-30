@@ -1,4 +1,8 @@
 class AdminAchievementsController < ApplicationController
+  around_action do |_controller, action|
+    PervokaAchievement::PluginDefinitions.with_binding_snapshot { action.call }
+  end
+
   # Explicitly retain Redmine's default browser-session forgery protection.
   protect_from_forgery with: :exception, prepend: true
   before_action :require_admin
@@ -16,13 +20,17 @@ class AdminAchievementsController < ApplicationController
       setting = AchievementSetting.find_or_initialize_by(
         achievement_type: achievement_type
       )
-      setting.update(
+      updates = {
         enabled: attrs[:enabled] == '1',
-        custom_points: attrs[:custom_points].presence&.to_i,
-        custom_title: attrs[:custom_title].presence,
-        custom_description: attrs[:custom_description].presence,
-        custom_quote: attrs[:custom_quote].presence
-      )
+        custom_points: attrs[:custom_points].presence&.to_i
+      }
+      %i[custom_title custom_description custom_quote].each do |field|
+        submitted = attrs[field]
+        next if setting.persisted? && PervokaAchievement::DisplayText.unchanged?(setting[field], submitted)
+
+        updates[field] = submitted.presence
+      end
+      setting.update(updates)
     end
     flash[:notice] = l(:notice_successful_update)
     redirect_to admin_achievements_path

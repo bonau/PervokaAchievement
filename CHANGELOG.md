@@ -2,6 +2,14 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [1.6.0]
+
+- Prepare for v2.0 with a read-only legacy-interface inventory, scalar achievement IDs in notification mail jobs, and a documented pre-upgrade queue drain.
+- Event schema 5 captures read-only first-event candidates; the worker resolves them under its actor lock using permanent observations and microsecond timestamps. Schema 4 and older packets retain their previous interpretation. Coordinate web and worker shutdown and migration.
+- Retry bounded transient database errors only after rollback; cache identity bindings within the request or job, not globally.
+- Decode escaped custom labels for plain-text display while retaining existing stored values; improve mobile admin settings and warning contrast.
+- All 1.x public award and registration entry points remain intact.
+
 ## [1.5.0]
 
 ### Added

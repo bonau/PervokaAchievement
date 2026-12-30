@@ -15,9 +15,9 @@
              html: { id: 'custom-rule-form', class: 'custom-rule-form' } do |form| %>
   <fieldset class="box custom-rule-meta">
     <legend><%= l(:label_custom_rule_details) %></legend>
-    <div class="custom-rule-field"><%= form.label :title, l(:label_achievement_custom_title) %><%= form.text_field :title, required: true, maxlength: 120 %></div>
-    <div class="custom-rule-field"><%= form.label :description, l(:label_achievement_custom_description) %><%= form.text_area :description, required: true, maxlength: 1000, rows: 3 %></div>
-    <div class="custom-rule-field"><%= form.label :quote, l(:label_achievement_custom_quote) %><%= form.text_field :quote, maxlength: 240 %></div>
+    <div class="custom-rule-field"><%= form.label :title, l(:label_achievement_custom_title) %><%= form.text_field :title, value: @rule.display_text(:title), required: true, maxlength: 120 %></div>
+    <div class="custom-rule-field"><%= form.label :description, l(:label_achievement_custom_description) %><%= form.text_area :description, value: @rule.display_text(:description), required: true, maxlength: 1000, rows: 3 %></div>
+    <div class="custom-rule-field"><%= form.label :quote, l(:label_achievement_custom_quote) %><%= form.text_field :quote, value: @rule.display_text(:quote), maxlength: 240 %></div>
     <div class="custom-rule-grid">
       <div class="custom-rule-field"><%= form.label :category, l(:label_achievement_category) %><%= form.select :category, Achievement.categories.map { |category| [l(:"achievement.category.#{category}"), category.to_s] } %></div>
       <div class="custom-rule-field"><%= form.label :tier, l(:label_achievement_tier) %><%= form.select :tier, Achievement.tiers.map { |tier| [l(:"achievement.tier.#{tier}"), tier.to_s] } %></div>

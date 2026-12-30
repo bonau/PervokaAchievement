@@ -23,6 +23,8 @@ module PervokaAchievement
         'notes_present' => journal.notes.present?,
         'notes_length' => journal.notes.to_s.length
       })
+    rescue *TransientErrors::CLASSES
+      raise
     rescue StandardError => error
       log_capture_failure('journal.created', error)
     end
@@ -36,6 +38,8 @@ module PervokaAchievement
       capture(attachment, 'attachment.saved', attachment.author_id, {
         'image_in_project' => image_in_project, 'paperwork_eligible' => paperwork
       })
+    rescue *TransientErrors::CLASSES
+      raise
     rescue StandardError => error
       log_capture_failure('attachment.saved', error)
     end
@@ -48,12 +52,16 @@ module PervokaAchievement
       capture(entry, 'time_entry.created', entry.user_id, {
         'hours' => entry.hours.to_f, 'project_id' => entry.project_id
       })
+    rescue *TransientErrors::CLASSES
+      raise
     rescue StandardError => error
       log_capture_failure('time_entry.created', error)
     end
 
     def self.wiki_updated(content)
       capture(content, 'wiki.updated', content.author_id)
+    rescue *TransientErrors::CLASSES
+      raise
     rescue StandardError => error
       log_capture_failure('wiki.updated', error)
     end
@@ -108,6 +116,8 @@ module PervokaAchievement
         'night_owl' => night, 'weekend_warrior' => weekend,
         'local_hour' => local_now.hour, 'local_weekday' => local_now.wday
       ), occurred_at: now)
+    rescue *TransientErrors::CLASSES
+      raise
     rescue StandardError => error
       log_capture_failure('issue.saved', error)
     end
@@ -126,17 +136,17 @@ module PervokaAchievement
     end
 
     # "First" means the first observable occurrence in retained history.
-    # Claiming the observation is part of the source transaction; a unique
-    # database key prevents concurrent events both becoming the first.
+    # Only a candidate is captured here. The committed worker arbitrates the
+    # observation without writing/locking the marker in the source transaction.
     def self.first_authored_issue?(issue, author)
-      FirstAchievementOccurrence.observe(author.id, 'issue.created') do
+      FirstAchievementOccurrence.candidate do
         !author.awarded?(CreateFirstIssueAchievement) &&
           !Issue.where(author_id: author.id).where.not(id: issue.id).exists?
       end
     end
 
     def self.first_assignment?(issue, assignee)
-      FirstAchievementOccurrence.observe(assignee.id, 'issue.assigned') do
+      FirstAchievementOccurrence.candidate do
         ids = [assignee.id] + assignee.group_ids
         prior_assignee = issue.saved_change_to_assigned_to_id&.first
         history = JournalDetail.joins(:journal).where(journals: { journalized_type: 'Issue' },
@@ -157,6 +167,8 @@ module PervokaAchievement
       return unless project.status == expected_status && actor.is_a?(User)
 
       capture(project, event, actor.id)
+    rescue *TransientErrors::CLASSES
+      raise
     rescue StandardError => error
       log_capture_failure(event, error)
     end
@@ -167,6 +179,8 @@ module PervokaAchievement
 
       count = principal.memberships.joins(:project).where(projects: { status: Project::STATUS_ACTIVE }).count
       capture(member, 'member.created', principal.id, { 'team_player' => count >= 3, 'active_memberships' => count })
+    rescue *TransientErrors::CLASSES
+      raise
     rescue StandardError => error
       log_capture_failure('member.created', error)
     end
@@ -174,6 +188,8 @@ module PervokaAchievement
     # A failed lookup must not cost the built-in and custom awards of the event.
     def self.effective_keys(name)
       PluginDefinitions.effective_keys(name)
+    rescue *TransientErrors::CLASSES
+      raise
     rescue StandardError => error
       Rails.logger.error("PervokaAchievement #{name} definition lookup failed (#{error.class})")
       []

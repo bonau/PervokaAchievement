@@ -15,7 +15,8 @@ module PervokaAchievement
 
       # Corrected facts are not inferred from earlier snapshots. Preserve the
       # other legacy event contracts and all previously stored awards.
-      corrected = facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
+      corrected = [4, RuleCatalog::SCHEMA_VERSION].include?(facts['schema_version'])
+      facts = resolve_first(event, actor, facts, occurred_at) if facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
       facts = facts.except('priority_expert') unless corrected
       BuiltinRules.for_event(event).each { |seed| evaluate_seed(seed, actor, facts) }
       return if legacy_packet || !actor.active? || !actor.logged?
@@ -36,6 +37,24 @@ module PervokaAchievement
       nil
     end
 
+    # No schema <= 4 packet is reinterpreted. Its observation happened in
+    # the source transaction, possibly before an upgrade.
+    def self.resolve_first(event, actor, facts, occurred_at)
+      field = { 'issue.created' => 'first_issue', 'issue.assigned' => 'first_love' }[event]
+      return facts unless field && actor.active? && actor.logged?
+
+      resolved = Achievement.transaction(requires_new: true) do
+        FirstAchievementOccurrence.resolve(actor.id, event, facts.fetch('event_id'), occurred_at, facts[field])
+      end
+      facts.merge(field => resolved)
+    rescue *TransientErrors::CLASSES
+      raise
+    rescue StandardError => error
+      Rails.logger.error("PervokaAchievement first observation failed (#{error.class})")
+      facts.merge(field => nil)
+    end
+    private_class_method :resolve_first
+
     def self.current_packet_time(facts)
       return unless RuleCatalog::SUPPORTED_SCHEMA_VERSIONS.include?(facts['schema_version'])
       return unless facts['event_id'].is_a?(String) && UUID.match?(facts['event_id'])
@@ -50,12 +69,12 @@ module PervokaAchievement
       Achievement.transaction(requires_new: true) do
         # Old v1.1/v1.2 snapshots lack some raw facts. Their compatibility
         # condition is another closed AST, not a secondary award path.
-        legacy = ![3, RuleCatalog::SCHEMA_VERSION].include?(facts['schema_version'])
+        legacy = ![3, 4, RuleCatalog::SCHEMA_VERSION].include?(facts['schema_version'])
         next unless seed.expression(legacy: legacy).matches?(facts)
 
         BuiltinRules.award(seed, actor)
       end
-    rescue ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout
+    rescue *TransientErrors::CLASSES
       raise
     rescue StandardError => error
       Rails.logger.error("PervokaAchievement builtin seed #{seed.key} failed (#{error.class})")
@@ -82,7 +101,7 @@ module PervokaAchievement
         end
         Achievement.create!(user: actor, custom_achievement_rule: rule)
       end
-    rescue ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout
+    rescue *TransientErrors::CLASSES
       raise
     rescue StandardError => error
       Rails.logger.error("PervokaAchievement custom rule #{id} failed (#{error.class})")

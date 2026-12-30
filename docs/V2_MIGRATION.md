@@ -109,3 +109,32 @@ metadata or change scores retrospectively. Test a real previous-release backup,
 mixed old event packets, external API handoff, disabled rule, concurrent replay
 and all known recipients through the new engine. Existing historical duplicate
 awards require an explicit policy and must not be silently deleted.
+
+## Prepare in v1.6 before removing STI
+
+From the Redmine root, run `bundle exec rake pervoka_achievement:legacy_inventory`
+while still on v1.6. This read-only advisory scan lists plugin-relative paths,
+line numbers, and legacy interface tokens, including the 21 built-in class
+names, `check_achievement`, `registered_achievements`, `achievement_class`, common `Class.new(Achievement)` and multiline inheritance in Ruby/templates including Jbuilder. Dynamic calls and excluded
+or oversized files require manual review. It does not execute plugin code or
+automatically modify an integration. Resolve every finding that is an actual
+legacy dependency before upgrading; test a copy of your installation.
+
+v1.6 enqueues notification mail with a scalar achievement ID, and accepts the
+old object argument so existing queued messages can still finish. Stop producers
+and drain the mail queue **while on v1.6** before removing the achievement classes
+in v2.0. An older GlobalID referencing a removed class cannot deserialize after
+the upgrade. Coordinate web/worker shutdown and backup.
+
+v1.6 emits schema 5. Drain old workers and deploy web/workers together; a v1.5 worker
+does not process the new schema. To roll back, stop v1.6 producers and drain schema-5
+work first. Old first-observation rows retain their IDs and tokens; rolling back
+migration 015 removes only the new arbitration fields. Do not roll back database data
+without a backup. Existing stored text is not rewritten by v1.6 display corrections.
+
+For a direct v1.3.1, v1.4.0 or v1.5.0 → v2.0 upgrade, let legacy mail
+jobs finish on the source release before removing classes (or use the v1.6
+bridge and finish them there). Draining means delivering the jobs, not deleting
+them. Versioned domain-event packets are a separate compatibility contract;
+a successful stored-data downgrade does not guarantee recovery of in-flight
+mail or a packet version the older worker cannot read.
