@@ -6,7 +6,7 @@ All notable changes to PervokaAchievement are documented in this file.
 
 ### Added
 - Class-free plugin interface: `Api.define_event`, `Api.define_achievement`, `Api.emit`, `Api.definition` and `Api.adopt_type!`. Conditions use the existing closed rule engine; no class, callback or SQL is accepted.
-- Permanent ownership of an adopted 1.x achievement type, so a definition continues its awards, settings, progress and REST identity without rewriting them.
+- Permanent ownership of an adopted 1.x achievement type, so a definition continues its awards, settings, progress and REST identity without rewriting them. Adoption works whichever plugin Redmine migrates first.
 - Weighted progress with `increment_field`, idempotent event keys, fixed reason codes in the log and in `ActiveSupport::Notifications`.
 - `achievement_key` in every `achievement_unlocked` payload. The settings page explains plugin definitions that are not active yet.
 

@@ -155,6 +155,19 @@ RSpec.describe PervokaAchievement::PluginEvents do
                                     reason: 'delivery_failed')
   end
 
+  it 'rolls the receipt and progress back with a failed award, so a repeat still awards' do
+    define(:review, target_count: 1)
+    allow(Achievement).to receive(:create!).and_raise(ActiveRecord::StatementInvalid, 'synthetic')
+    emit(dedup_key: 'mr-1')
+    expect(reports.last.last).to include(achievement_key: 'sample_plugin:review', reason: 'delivery_failed')
+    expect([AchievementEventReceipt.count, AchievementProgress.where(user_id: user.id).count]).to eq([0, 0])
+
+    allow(Achievement).to receive(:create!).and_call_original
+    2.times { emit(dedup_key: 'mr-1') }
+    expect(user.achievements.where(type: 'sample_plugin:review').count).to eq(1)
+    expect(AchievementProgress.find_by(user_id: user.id).current_count).to eq(1)
+  end
+
   it 'reports a type that is not adopted or still has its class, and changes nothing' do
     api.register_achievement(:legacy_review, target_count: 5)
     definition = define(:review, target_count: 5, replaces: 'LegacyReviewAchievement')

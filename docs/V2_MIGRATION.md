@@ -76,6 +76,10 @@ Suppose `register_achievement(:code_reviewer, target_count: 1000, points: 15)` i
    end
    ```
 
+   Redmine migrates plugins in the order of their IDs. `adopt_type!` also works when your
+   plugin comes before `pervoka_achievement`, on an upgrade and on a new installation. It is
+   safe to repeat. A conflict raises `ArgumentError`, stops the migration and changes nothing.
+
 4. Test with a copy of the database, then stop and drain the workers, run
    `redmine:plugins:migrate` and start web and worker processes together.
 
@@ -86,7 +90,8 @@ Until step 3 has run, existing awards are readable as archived awards without th
 and nothing new is awarded (`identity_unbound`). If the old class is still registered it keeps
 handling the type (`legacy_class_present`). Both states are listed in **Administration →
 Achievement Settings**. A claimed type can never move to another key, also after your plugin
-is removed.
+is removed. Migrating `pervoka_achievement` down below version 13 deletes the ownership
+records; run the adopting migrations again afterwards.
 
 ### Existing external identity migration acceptance
 

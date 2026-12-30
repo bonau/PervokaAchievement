@@ -272,6 +272,34 @@ jobs:
           test -n "$previous"
           "${current[@]}" up --no-build --detach --force-recreate --no-deps --wait --wait-timeout 240 redmine
           "${current[@]}" exec -T -e PERVOKA_UPGRADE_EXPECTED="$previous" redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- 'abort "Not v1.5.0" unless Redmine::Plugin.find(:pervoka_achievement).version.to_s == "1.5.0"; abort "v1.5 tables missing" unless AchievementIdentity.table_exists? && AchievementEventReceipt.table_exists?; state = JSON.parse(ENV.fetch("PERVOKA_UPGRADE_EXPECTED")); ActiveJob::Base.queue_adapter = :inline; actor = User.find_by!(login: "admin"); award = Achievement.find(state.fetch("award_id")); abort "Historical identity or metadata lost" unless award.user_id == actor.id && award.definition == ResolveFirstIssueAchievement && award.created_at.iso8601(6) == state.fetch("created_at") && award.notified_at.iso8601(6) == state.fetch("notified_at") && Achievement.text_for(award, :title) == "Upgrade retained" && award.definition.effective_points == 43; abort "Historical first marker lost" unless FirstAchievementOccurrence.find(state.fetch("marker_id")).token == state.fetch("marker_token"); pending = Achievement.find(state.fetch("pending_id")); abort "Pending notice changed" unless pending.notified_at.nil? && pending.notification_claim_token.nil?; claims = PervokaAchievement::NotificationClaims.claim(actor); abort "Old delivered award claimed" if claims.fetch(:notifications).any? { |entry| entry.fetch(:id) == award.id }; abort "Pending award omitted" unless claims.fetch(:notifications).any? { |entry| entry.fetch(:id) == pending.id }; abort "Premature delivery" unless pending.reload.notified_at.nil?; PervokaAchievement::NotificationClaims.acknowledge(actor, claims.fetch(:token)); abort "Acknowledgment failed" unless pending.reload.notified_at.present?; abort "Historical progress lost" unless AchievementProgress.find(state.fetch("progress_id")).current_count == 4; rule = CustomAchievementRule.find(state.fetch("rule_id")); original = state.fetch("packet"); abort "Receipt lost" unless rule.custom_achievement_receipts.pluck(:id) == [state.fetch("receipt_id")]; PervokaAchievement::DomainEventJob.perform_now("issue.closed", {"actor_id"=>actor.id,"speed_runner"=>false,"early_bird"=>false,"long_haul"=>false,"priority_expert"=>false}); PervokaAchievement::DomainEventJob.perform_now("journal.created", original); abort "Retry counted twice" unless rule.custom_achievement_receipts.count == 1; PervokaAchievement::DomainEventJob.perform_now("journal.created", original.merge("schema_version"=>4,"event_id"=>SecureRandom.uuid,"occurred_at"=>Time.current.iso8601(6))); abort "Mixed-version custom award missing" unless rule.achievements.count == 1 && rule.custom_achievement_receipts.count == 2; abort "Duplicate builtin award" unless actor.achievements.where(type: "ResolveFirstIssueAchievement").pluck(:id) == [award.id] && actor.achievements.where(type: "FirstCommentAchievement").count == 1; puts "v1.3.1 production image data, delivery state and mixed-version queue preserved by v1.5"'
+      - name: Verify external type adoption in Redmine's real migration order
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The sample plugin sorts before pervoka_achievement, so on boot its
+          # migration adopts a type before the identity table is migrated.
+          cat > "$RUNNER_TEMP/pervoka-adoption-override.yml" <<EOF
+          services:
+            redmine:
+              volumes:
+                - "$GITHUB_WORKSPACE/spec/fixtures/aaa_adoption_sample:/usr/src/redmine/plugins/aaa_adoption_sample:ro"
+          EOF
+          compose=(docker compose --project-name pervoka-ci --env-file "$RUNNER_TEMP/pervoka-ci.env" -f docker-compose.yml -f "$RUNNER_TEMP/pervoka-ci-override.yml" -f "$RUNNER_TEMP/pervoka-adoption-override.yml")
+          in_app() { "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec "$@"' -- "$@"; }
+          "${compose[@]}" down --volumes
+          # New installation: one boot migrates both plugins.
+          "${compose[@]}" up --no-build --detach --wait --wait-timeout 240
+          in_app rails runner 'abort "Order changed" unless Redmine::Plugin.all.map(&:id).first(1) == [:aaa_adoption_sample]; abort "Not adopted" unless AchievementIdentity.bindings == {"aaa_adoption_sample:first" => "AdoptionSampleAchievement"}; indexes = ActiveRecord::Base.connection.indexes("achievement_identities"); abort "Indexes missing" unless indexes.count(&:unique) == 2; ActiveJob::Base.queue_adapter = :inline; actor = User.find_by!(login: "admin"); abort "Refused" unless PervokaAchievement::Api.emit("aaa_adoption_sample.sample.done", user: actor, subject_id: 1, facts: {"amount" => 1}); abort "No award" unless actor.achievements.where(type: "AdoptionSampleAchievement").count == 1; puts "New installation adopted and awarded"'
+          # Upgrade: the v1.4 schema with an existing award, then the ordinary
+          # command that migrates every plugin.
+          in_app rake redmine:plugins:migrate NAME=aaa_adoption_sample VERSION=0
+          in_app rake redmine:plugins:migrate NAME=pervoka_achievement VERSION=12
+          in_app rails runner 'connection = ActiveRecord::Base.connection; abort "Expected v1.4 schema" if connection.table_exists?("achievement_identities") || connection.table_exists?("achievement_event_receipts"); abort "Legacy award missing" unless Achievement.where(type: "AdoptionSampleAchievement").count == 1'
+          in_app rake redmine:plugins:migrate
+          # Repeat the adopting migration alone: the same pair is accepted again.
+          in_app rake redmine:plugins:migrate NAME=aaa_adoption_sample VERSION=0
+          in_app rake redmine:plugins:migrate
+          in_app rails runner 'abort "Not adopted once" unless AchievementIdentity.count == 1; abort "Receipts missing" unless AchievementEventReceipt.table_exists?; ActiveJob::Base.queue_adapter = :inline; actor = User.find_by!(login: "admin"); award = actor.achievements.find_by!(type: "AdoptionSampleAchievement"); abort "Definition lost" unless award.achievement_key == "aaa_adoption_sample:first"; PervokaAchievement::Api.emit("aaa_adoption_sample.sample.done", user: actor, subject_id: 2, facts: {"amount" => 1}); abort "Awarded twice" unless actor.achievements.where(type: "AdoptionSampleAchievement").count == 1; puts "Upgrade adopted the existing award"'
       - name: Inspect failed disposable boot
         if: failure()
         run: |
