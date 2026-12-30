@@ -1,9 +1,0 @@
-<p>
-  <label for="settings_notification_poll_interval"><%= l(:label_achievement_notification_poll_interval) %></label>
-  <%= select_tag 'settings[notification_poll_interval]',
-                 options_for_select(PervokaAchievement::NotificationSettings::INTERVALS.map { |seconds|
-                   [seconds.zero? ? l(:label_achievement_notification_page_load_only) : l(:text_achievement_notification_seconds, count: seconds), seconds]
-                 }, PervokaAchievement::NotificationSettings.poll_interval),
-                 id: 'settings_notification_poll_interval' %>
-  <em class="info"><%= l(:text_achievement_notification_poll_interval) %></em>
-</p>
