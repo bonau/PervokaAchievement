@@ -12,7 +12,7 @@ module PervokaAchievement
     end
 
     def effective_points(settings_cache = nil)
-      setting = settings_cache ? settings_cache[name] : AchievementSetting.find_by(achievement_type: name)
+      setting = settings_cache ? settings_cache[name] : AchievementSetting.for_type(name)
       setting&.custom_points || points
     end
   end

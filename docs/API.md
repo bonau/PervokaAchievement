@@ -143,7 +143,7 @@ definition returns the existing one; a different definition of the same name is 
 define methods return a frozen descriptor. `Api.definition(key)` finds it later.
 
 **What `emit` returns.** Ordinary validation and delivery failures return false without raising.
-A transient database failure inside an open transaction is re-raised so its owner can roll back or retry the complete transaction. InnoDB can roll back the entire transaction even when an observer was inside a savepoint; never rescue that error merely to continue saving in the same transaction. If a diagnostic subscriber does hide such an error, `emit` raises `ActiveRecord::Deadlocked` itself. After-commit diagnostic failures do not fail the already committed request.
+A transient database failure inside an open transaction is re-raised so its owner can roll back or retry the complete transaction. Never rescue that error merely to continue saving in the same transaction: InnoDB may already have rolled back all of it. After-commit diagnostic failures do not fail the already committed request.
 
 - `true`: the event is valid and accepted for delivery after the outermost commit. Without an
   open transaction, it is already in the queue. It does not mean that an award was made.
@@ -171,7 +171,7 @@ grows: there is no correction or reversal.
 
 **Diagnosis.** Subscribe to `event_rejected.pervoka_achievement` (rejection before acceptance) and
 `event_failed.pervoka_achievement` (a problem after acceptance) with
-`ActiveSupport::Notifications`. Diagnostic subscribers are trusted Ruby code; they must not swallow transaction-aborting database errors or write additional records after a failed operation. The payload and the log hold only `event_name`,
+`ActiveSupport::Notifications`. Subscribers run after the transaction that was open has ended, committed or not, so their own database work and errors cannot change it. The log line is written at once. The payload and the log hold only `event_name`,
 `achievement_key` and `reason`:
 
 | Reason | Meaning |

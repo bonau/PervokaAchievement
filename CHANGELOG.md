@@ -18,7 +18,8 @@ Read the [migration guide](docs/V2_MIGRATION.md) before upgrading. Redmine does 
 
 ### Fixed
 - An old award without any type shows "Archived achievement" instead of "Translation missing".
-- On MySQL, a diagnostic subscriber that rescued a deadlock itself could leave a source change or a delivery half saved. The whole transaction is now rolled back, and the job retried.
+- Subscribers of `event_rejected.pervoka_achievement` and `event_failed.pervoka_achievement` now run after the open transaction has ended. On MySQL, a subscriber that ran into a deadlock could leave a source change or a delivery half saved.
+- Types are compared exactly on every database. On MySQL, an old award or setting in another letter case was taken for the built-in one. An award of a custom rule no longer counts as an award of its stored type.
 
 ### Upgrade notes
 - No database migration and no change to stored rows since v1.6. Event schema stays at 5, and packets of every version since v1.1 are still read. You can go back to v1.6.0 without a downgrade.

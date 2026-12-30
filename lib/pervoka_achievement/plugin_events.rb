@@ -39,7 +39,7 @@ module PervokaAchievement
         true
       rescue *TransientErrors::CLASSES
         # InnoDB may have rolled back the *whole* caller transaction despite
-        # the savepoint. Returning false would let later writes commit alone.
+        # a savepoint. Returning false would let later writes commit alone.
         raise if in_transaction
 
         report('event_rejected', event_name, 'enqueue_failed')
@@ -74,67 +74,18 @@ module PervokaAchievement
         false
       end
 
+      # The log line is written at once. Subscribers are foreign code that may
+      # use the database, so they run after the open transaction has ended,
+      # committed or not. Nothing they do can touch the data of the source or
+      # the worker. Never raises.
       def report(kind, event_name, reason, achievement_key: nil)
-        in_transaction = ActiveRecord::Base.connection.transaction_open?
         event_name = '(invalid)' unless known_name?(event_name)
-        payload = { event_name: event_name, achievement_key: achievement_key, reason: reason }
+        payload = { event_name: event_name, achievement_key: achievement_key, reason: reason }.freeze
         Rails.logger.error("PervokaAchievement #{kind} #{event_name} #{achievement_key} #{reason}".squeeze(' '))
-        notify("#{kind}.pervoka_achievement", payload)
-      rescue *TransientErrors::CLASSES
-        # Never disguise a transaction-aborting failure as a successful report.
-        # A post-commit diagnostic still cannot fail the completed request.
-        raise if in_transaction
-
-        nil
-      rescue StandardError => error
-        # Rails 7.2 aggregates failures from multiple instrumentation subscribers.
-        # The aggregate must not disguise a deadlock/transaction rollback error.
-        failure = transient_subscriber_failure(error)
-        raise failure if in_transaction && failure
-
-        nil
+        Diagnostic.new("#{kind}.pervoka_achievement", payload).deliver_after_transaction
       end
 
       private
-
-      def transient_subscriber_failure(error)
-        return error if TransientErrors::CLASSES.any? { |klass| error.is_a?(klass) }
-        return unless defined?(ActiveSupport::Notifications::InstrumentationSubscriberError) &&
-                      error.is_a?(ActiveSupport::Notifications::InstrumentationSubscriberError)
-
-        error.exceptions.each do |exception|
-          failure = transient_subscriber_failure(exception)
-          return failure if failure
-        end
-        nil
-      end
-
-      # A report can happen inside the caller's or the job's transaction. The
-      # savepoint keeps a failed query of a subscriber from breaking it.
-      def notify(name, payload)
-        connection = ActiveRecord::Base.connection
-        return ActiveSupport::Notifications.instrument(name, payload) unless connection.transaction_open?
-
-        savepoint = lost = nil
-        ActiveRecord::Base.transaction(requires_new: true) do
-          savepoint = connection.current_transaction
-          ActiveSupport::Notifications.instrument(name, payload)
-          # PostgreSQL refuses this after a failed query that the subscriber
-          # rescued itself, which is what makes the savepoint roll back.
-          connection.execute('SELECT 1')
-        ensure
-          # Rails notices a deadlock itself, but forgets it when it rolls back.
-          lost = savepoint&.state&.invalidated?
-        end
-      rescue *TransientErrors::CLASSES
-        raise
-      rescue StandardError => error
-        raise unless lost || TransientErrors.savepoint_missing?(error, savepoint&.savepoint_name)
-
-        # A subscriber rescued a deadlock. InnoDB has already rolled back the
-        # whole transaction: what follows would be saved without the rest.
-        raise ActiveRecord::Deadlocked, 'the open transaction was lost while reporting'
-      end
 
       def known_name?(name)
         name.is_a?(String) && (RuleCatalog::EVENTS.key?(name) ||
@@ -217,7 +168,7 @@ module PervokaAchievement
       # Returns a reason code, or nil when there is nothing to report.
       def apply(definition, actor, facts)
         return unless AchievementSetting.enabled?(definition)
-        return if Achievement.exists?(user_id: actor.id, type: definition.stored_type)
+        return if Achievement.awarded?(actor.id, definition.stored_type)
         return unless definition.expression.matches?(facts)
 
         if definition.target_count

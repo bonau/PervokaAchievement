@@ -839,6 +839,8 @@ RSpec.describe 'Achievement Unlock Flow' do
         expect(page).to have_select('settings_notification_poll_interval', selected: '3 seconds')
         select 'Page load only (disable polling)', from: 'settings_notification_poll_interval'
         click_button 'Apply'
+        # Only the next page has the notice; the old one already shows the new choice.
+        expect(page).to have_css('#flash_notice')
         expect(page).to have_select('settings_notification_poll_interval', selected: 'Page load only (disable polling)')
         take_screenshot('30_notification_admin_settings')
         create_notice_rule.call(disabled_title)

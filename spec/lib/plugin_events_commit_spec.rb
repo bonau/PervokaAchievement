@@ -80,6 +80,62 @@ RSpec.describe 'Plugin event delivery with real transactions', type: :model do
     ActiveSupport::Notifications.unsubscribe(subscriber)
   end
 
+  # Real SQL errors: on PostgreSQL one aborts the transaction that it runs in.
+  [true, false].each do |handled|
+    it "keeps every change when a subscriber's query fails and it #{handled ? 'handles' : 'raises'} the error" do
+      failures = []
+      subscriber = ActiveSupport::Notifications.subscribe(/\Aevent_(rejected|failed)\.pervoka_achievement\z/) do |*, data|
+        failures << [data[:reason], ActiveRecord::Base.connection.transaction_open?]
+        ActiveRecord::Base.connection.select_values('SELECT missing_column FROM achievement_identities')
+      rescue ActiveRecord::StatementInvalid
+        raise unless handled
+      end
+      api.define_achievement('sample_plugin:adopted', event: 'journal.created', condition: { 'always' => true },
+                                                      replaces: 'LegacyReviewAchievement')
+      job.perform_now('journal.created', { 'actor_id' => @actor.id, 'subject_id' => 1, 'schema_version' => 5,
+                                           'event_id' => SecureRandom.uuid, 'occurred_at' => Time.current.utc.iso8601(6),
+                                           'plugin_definitions' => [], 'notes_present' => true, 'notes_length' => 5 })
+      expect(@actor.achievements.pluck(:type)).to eq(['FirstCommentAchievement'])
+      User.transaction do
+        expect(api.emit(event, user: @actor, subject_id: 1, facts: {})).to be(false)
+        @actor.update!(firstname: 'Kept')
+      end
+      expect(@actor.reload.firstname).to eq('Kept')
+      expect(failures).to eq([['identity_unbound', false], ['invalid_schema', false]])
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+    end
+  end
+
+  it 'tells subscribers once, after the outermost transaction has ended, committed or not' do
+    seen = []
+    subscriber = ActiveSupport::Notifications.subscribe('event_rejected.pervoka_achievement') do |*, data|
+      seen << [data[:event_name], ActiveRecord::Base.connection.transaction_open?]
+    end
+    reject = ->(name) { api.emit("sample_plugin.unknown.#{name}", user: @actor, subject_id: 1) }
+    names = -> { seen.map { |name, _| name.split('.').last } }
+    User.transaction do
+      reject.call('one')
+      User.transaction(requires_new: true) { reject.call('two') }
+      User.transaction(requires_new: true) do
+        reject.call('three')
+        raise ActiveRecord::Rollback
+      end
+      expect(seen).to be_empty
+    end
+    expect(names.call).to match_array(%w[one two three])
+    User.transaction do
+      User.transaction(requires_new: true) { reject.call('four') }
+      raise ActiveRecord::Rollback
+    end
+    reject.call('five')
+    expect(names.call.last(2)).to eq(%w[four five])
+    expect(seen.map(&:last)).to all(be(false))
+    expect(seen.size).to eq(5)
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
   it 'counts weighted redeliveries once under concurrent workers and awards once' do
     8.times { emit(10) }
     first = @packets.dup

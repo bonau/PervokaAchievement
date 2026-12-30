@@ -85,7 +85,7 @@ module PervokaAchievement
     def self.award(seed, actor)
       return unless BY_TYPE[seed.type].equal?(seed)
       return unless AchievementSetting.enabled?(seed)
-      return if Achievement.exists?(user_id: actor.id, type: seed.type)
+      return if Achievement.awarded?(actor.id, seed.type)
 
       Achievement.create!(user: actor, type: seed.type)
     end

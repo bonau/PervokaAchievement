@@ -25,7 +25,7 @@ class Achievement < ActiveRecord::Base
     def icon_name; 'custom_rule'; end
     def parameter_name; name.underscore; end
     def effective_points(settings_cache = nil)
-      setting = settings_cache ? settings_cache[name] : AchievementSetting.find_by(achievement_type: name)
+      setting = settings_cache ? settings_cache[name] : AchievementSetting.for_type(name)
       setting&.custom_points || points
     end
     def locale_prefix(field = nil)
@@ -44,6 +44,13 @@ class Achievement < ActiveRecord::Base
     # Everything that code defines, in the order of pages and REST.
     def available_definitions
       PervokaAchievement::BuiltinRules.definitions + PervokaAchievement::PluginDefinitions.active
+    end
+
+    # Whether the user has an award that `definition` reads as this type. MySQL
+    # ignores letter case in a query, and a row with a custom rule is an award
+    # of that rule whatever its type.
+    def awarded?(user_id, type)
+      where(user_id: user_id, type: type, custom_achievement_rule_id: nil).pluck(:type).include?(type)
     end
 
     # Stored types that nothing defines, with their number of awards, by name.
@@ -90,7 +97,7 @@ class Achievement < ActiveRecord::Base
       definition = definition_for(value)
       return definition.display_text(field) if definition.is_a?(CustomAchievementRule)
 
-      setting = settings_cache ? settings_cache[definition.name] : AchievementSetting.find_by(achievement_type: definition.name)
+      setting = settings_cache ? settings_cache[definition.name] : AchievementSetting.for_type(definition.name)
       custom = case field.to_sym
                when :title then setting&.custom_title
                when :description then setting&.custom_description

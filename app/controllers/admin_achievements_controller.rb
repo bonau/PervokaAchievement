@@ -18,9 +18,7 @@ class AdminAchievementsController < ApplicationController
 
   def bulk_update
     params[:settings]&.each do |achievement_type, attrs|
-      setting = AchievementSetting.find_or_initialize_by(
-        achievement_type: achievement_type
-      )
+      setting = AchievementSetting.for_type(achievement_type) || AchievementSetting.new(achievement_type: achievement_type)
       updates = {
         enabled: attrs[:enabled] == '1',
         custom_points: attrs[:custom_points].presence&.to_i
@@ -30,6 +28,14 @@ class AdminAchievementsController < ApplicationController
         next if setting.persisted? && PervokaAchievement::DisplayText.unchanged?(setting[field], submitted)
 
         updates[field] = submitted.presence
+      end
+      if setting.new_record? && (other = AchievementSetting.find_by(achievement_type: achievement_type))
+        # On MySQL the unique index has room for one spelling only. Leave an old
+        # one alone unless the administrator really sets something here.
+        next if updates[:enabled] && updates.except(:enabled).values.none?
+
+        other.achievement_type = achievement_type
+        setting = other
       end
       setting.update(updates)
     end

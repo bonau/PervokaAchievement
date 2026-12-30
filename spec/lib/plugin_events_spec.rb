@@ -307,29 +307,6 @@ RSpec.describe PervokaAchievement::PluginEvents do
       end
     end
 
-    [true, false].each do |handled|
-      it "isolates a failed query of a subscriber that #{handled ? 'handles' : 'raises'} its error" do
-        subscriber = ActiveSupport::Notifications.subscribe(/\Aevent_(rejected|failed)\.pervoka_achievement\z/) do |*|
-          ActiveRecord::Base.connection.select_values('SELECT missing_column FROM achievement_identities')
-        rescue ActiveRecord::StatementInvalid
-          raise unless handled
-        end
-        define(:adopted, event: 'journal.created', replaces: 'LegacyReviewAchievement')
-        Achievement.where(user_id: user.id).delete_all
-        job.perform_now('journal.created', packet.merge('plugin_definitions' => [], 'notes_present' => true, 'notes_length' => 5))
-        expect(user.achievements.pluck(:type)).to eq(['FirstCommentAchievement'])
-
-        Achievement.transaction do
-          expect(api.emit(event, user: user, subject_id: 1, facts: {})).to be(false)
-          AchievementSetting.create!(achievement_type: 'SourceRecordStandIn', enabled: true)
-        end
-        expect(AchievementSetting.where(achievement_type: 'SourceRecordStandIn')).to exist
-        expect(reasons).to eq(%w[identity_unbound invalid_schema])
-      ensure
-        ActiveSupport::Notifications.unsubscribe(subscriber)
-      end
-    end
-
     it 'still hands a deadlock during the identity query to the retry of the job' do
       define(:adopted, replaces: 'LegacyReviewAchievement')
       allow(AchievementIdentity).to receive(:bindings).and_raise(ActiveRecord::Deadlocked)

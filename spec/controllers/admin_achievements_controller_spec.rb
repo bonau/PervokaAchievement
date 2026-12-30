@@ -107,6 +107,23 @@ RSpec.describe AdminAchievementsController, type: :controller do
       described_class.allow_forgery_protection = previous
     end
 
+    # MySQL has room for one spelling of a type only, PostgreSQL for both.
+    it 'saves a real choice although an old setting differs only in letter case' do
+      odd = AchievementSetting.create!(achievement_type: 'createfirstissueachievement', enabled: false, custom_points: 77)
+      definition = Achievement.definition_for_type('CreateFirstIssueAchievement')
+      save = lambda do |**attributes|
+        patch :bulk_update, params: { settings: { definition.name => { enabled: '1', custom_points: '' }.merge(attributes) } }
+      end
+      save.call
+      expect(odd.reload.attributes.values_at('achievement_type', 'enabled', 'custom_points'))
+        .to eq(['createfirstissueachievement', false, 77])
+      save.call(custom_points: '30')
+      expect(definition.effective_points).to eq(30)
+      expect(AchievementSetting.enabled?(definition)).to be(true)
+      save.call(enabled: '0', custom_points: '30')
+      expect(AchievementSetting.enabled?(definition)).to be(false)
+    end
+
     it 'creates new setting rows' do
       expect {
         patch :bulk_update, params: {

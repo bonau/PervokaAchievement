@@ -69,6 +69,19 @@ RSpec.describe 'Pages with plugin definitions' do
       expect(snapshot(:leaderboard).fetch('leaderboard').first).to include('score' => 30)
     end
 
+    it 'returns points per achievement that add up to the total, also beside a setting in another letter case' do
+      sign_in(user)
+      AchievementSetting.create!(achievement_type: 'firstloveachievement', custom_points: 77)
+      now = Time.current
+      Achievement.insert_all!(%w[FirstLoveAchievement firstloveachievement].map do |type|
+        { user_id: user.id, type: type, created_at: now, updated_at: now }
+      end)
+      body = snapshot(:index)
+      expect(body.fetch('unlocked').to_h { |item| item.values_at('type', 'points') })
+        .to eq('FirstLoveAchievement' => 10, 'firstloveachievement' => 77)
+      expect(body.fetch('total_score')).to eq(87)
+    end
+
     it 'renders locked, unlocked and disabled definitions' do
       sign_in(user)
       %w[locked unlocked disabled].each do |name|

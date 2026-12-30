@@ -14,7 +14,7 @@ module PervokaAchievement
           achievements.where(custom_achievement_rule_id: achievement.id).exists?
         else
           type = achievement.respond_to?(:name) ? achievement.name : achievement.to_s
-          achievements.where(type: type).exists?
+          Achievement.awarded?(id, type)
         end
       end
 
