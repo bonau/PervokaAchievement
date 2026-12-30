@@ -33,6 +33,25 @@ RSpec.describe AdminCustomAchievementsController, type: :controller do
     expect(rule.reload.target_count).to eq(2)
   end
 
+  it 'keeps historical encoded text when the decoded custom-rule form is submitted unchanged' do
+    rule = CustomAchievementRule.create!(attributes)
+    rule.update_columns(title: 'Use &lt;code&gt;', description: 'R&amp;D', quote: 'a &lt; b')
+    original = rule.reload.attributes.slice('title', 'description', 'quote', 'updated_at')
+    patch :update, params: { id: rule.id, custom_achievement_rule: {
+      title: 'Use <code>', description: 'R&D', quote: 'a < b'
+    } }
+    expect(response).to redirect_to(edit_admin_custom_achievement_path(rule))
+    expect(rule.reload.attributes.slice(*original.keys)).to eq(original)
+
+    patch :update, params: { id: rule.id, custom_achievement_rule: {
+      title: 'Use <code>', description: 'Changed <b>text</b>', quote: 'a < b', points: '31'
+    } }
+    expect(rule.reload.title).to eq('Use &lt;code&gt;')
+    expect(rule.description).to eq('Changed text')
+    expect(rule.quote).to eq('a &lt; b')
+    expect(rule.points).to eq(31)
+  end
+
   it 'denies ordinary users on both read and write routes' do
     request.session[:user_id] = member.id
     User.current = member

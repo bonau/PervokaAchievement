@@ -15,4 +15,20 @@ RSpec.describe PervokaAchievement::LegacyInventory do
       expect(result.inspect).not_to include('private data')
     end
   end
+
+  it 'covers dynamic and multiline subclass syntax and Jbuilder templates with correct line numbers' do
+    Dir.mktmpdir do |root|
+      File.write(File.join(root, 'legacy.rb'), "Class.new(Achievement)\nClass.new(::Achievement)\nAchievement.registered_achievements\nclass Legacy <\n  ::Achievement\nend\n")
+      File.write(File.join(root, 'legacy.json.jbuilder'), "json.type payload[:achievement_class]\n")
+      result = described_class.scan(root)
+      expect(result[:findings]).to include(
+        ['legacy.rb', 1, 'Class.new(Achievement)'],
+        ['legacy.rb', 2, 'Class.new(::Achievement)'],
+        ['legacy.rb', 3, 'registered_achievements'],
+        ['legacy.rb', 4, '< ::Achievement'],
+        ['legacy.json.jbuilder', 1, 'achievement_class']
+      )
+    end
+  end
+
 end

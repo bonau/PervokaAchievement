@@ -58,22 +58,22 @@
             <td data-label="<%= l(:label_achievement_points) %>">
               <%= number_field_tag "settings[#{klass.name}][custom_points]",
                                    setting.respond_to?(:custom_points) ? setting.custom_points : nil,
-                                   'aria-label': l(:label_achievement_points), placeholder: klass.points, min: 0, style: 'width: 60px' %>
+                                   'aria-label': "#{l(:label_achievement_points)} - #{l(klass.locale_prefix(:title))}", placeholder: klass.points, min: 0, style: 'width: 60px' %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_title) %>">
               <%= text_field_tag "settings[#{klass.name}][custom_title]",
                                  PervokaAchievement::DisplayText.plain(setting.custom_title),
-                                 'aria-label': l(:label_achievement_custom_title), placeholder: l(klass.locale_prefix(:title)), size: 25 %>
+                                 'aria-label': "#{l(:label_achievement_custom_title)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:title)), size: 25 %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_description) %>">
               <%= text_field_tag "settings[#{klass.name}][custom_description]",
                                  PervokaAchievement::DisplayText.plain(setting.custom_description),
-                                 'aria-label': l(:label_achievement_custom_description), placeholder: l(klass.locale_prefix(:description)), size: 35 %>
+                                 'aria-label': "#{l(:label_achievement_custom_description)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:description)), size: 35 %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_quote) %>">
               <%= text_field_tag "settings[#{klass.name}][custom_quote]",
                                  PervokaAchievement::DisplayText.plain(setting.custom_quote),
-                                 'aria-label': l(:label_achievement_custom_quote), placeholder: l(klass.locale_prefix(:quote)), size: 30 %>
+                                 'aria-label': "#{l(:label_achievement_custom_quote)} - #{l(klass.locale_prefix(:title))}", placeholder: l(klass.locale_prefix(:quote)), size: 30 %>
             </td>
           </tr>
         <% end %>

@@ -143,7 +143,8 @@ definition returns the existing one; a different definition of the same name is 
 define methods return a frozen descriptor, not a class. `Api.definition(key)` finds it later.
 `registered?` and `registered_keys` still describe only the 1.x registry.
 
-**What `emit` returns.** It never raises.
+**What `emit` returns.** Ordinary validation and delivery failures return false without raising.
+A transient database failure inside an open transaction is re-raised so its owner can roll back or retry the complete transaction. InnoDB can roll back the entire transaction even when an observer was inside a savepoint; never rescue that error merely to continue saving in the same transaction. After-commit diagnostic failures do not fail the already committed request.
 
 - `true`: the event is valid and accepted for delivery after the outermost commit. Without an
   open transaction, it is already in the queue. It does not mean that an award was made.
@@ -169,9 +170,9 @@ event, user and key count once for each achievement. Send the same facts with th
 the system does not compare them. Without a key, every call is a new event. Progress only
 grows: there is no correction or reversal.
 
-**Diagnosis.** Subscribe to `event_rejected.pervoka_achievement` (`emit` returned `false`) and
+**Diagnosis.** Subscribe to `event_rejected.pervoka_achievement` (rejection before acceptance) and
 `event_failed.pervoka_achievement` (a problem after acceptance) with
-`ActiveSupport::Notifications`. The payload and the log hold only `event_name`,
+`ActiveSupport::Notifications`. Diagnostic subscribers are trusted Ruby code; they must not swallow transaction-aborting database errors or write additional records after a failed operation. The payload and the log hold only `event_name`,
 `achievement_key` and `reason`:
 
 | Reason | Meaning |

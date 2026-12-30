@@ -24,17 +24,26 @@ module PervokaAchievement
     class << self
       # true: valid and accepted for delivery after commit (or already queued
       # when no transaction is open). It never means that an award was made.
-      # false: rejected now, or not queued. Never raises into the caller.
+      # false: rejected now, or not queued. A database transaction-aborting
+      # failure must escape an open transaction so the owner can roll back.
       def emit(event_name, user:, subject_id:, facts: {}, dedup_key: nil)
+        connection = ActiveRecord::Base.connection
+        in_transaction = connection.transaction_open?
         packet = packet_for(event_name, user, subject_id, facts, dedup_key)
         event = CommittedEvent.new(event_name, packet)
-        connection = ActiveRecord::Base.connection
-        if connection.transaction_open?
+        if in_transaction
           connection.add_transaction_record(event)
         elsif !event.publish
           raise Rejected, 'enqueue_failed'
         end
         true
+      rescue *TransientErrors::CLASSES
+        # InnoDB may have rolled back the *whole* caller transaction despite
+        # the savepoint. Returning false would let later writes commit alone.
+        raise if in_transaction
+
+        report('event_rejected', event_name, 'enqueue_failed')
+        false
       rescue Rejected => error
         report('event_rejected', event_name, error.reason)
         false
@@ -66,16 +75,39 @@ module PervokaAchievement
       end
 
       def report(kind, event_name, reason, achievement_key: nil)
+        in_transaction = ActiveRecord::Base.connection.transaction_open?
         event_name = '(invalid)' unless known_name?(event_name)
         payload = { event_name: event_name, achievement_key: achievement_key, reason: reason }
         Rails.logger.error("PervokaAchievement #{kind} #{event_name} #{achievement_key} #{reason}".squeeze(' '))
         notify("#{kind}.pervoka_achievement", payload)
-      rescue StandardError
-        # An observer must not change the outcome for the caller or the job.
+      rescue *TransientErrors::CLASSES
+        # Never disguise a transaction-aborting failure as a successful report.
+        # A post-commit diagnostic still cannot fail the completed request.
+        raise if in_transaction
+
+        nil
+      rescue StandardError => error
+        # Rails 7.2 aggregates failures from multiple instrumentation subscribers.
+        # The aggregate must not disguise a deadlock/transaction rollback error.
+        failure = transient_subscriber_failure(error)
+        raise failure if in_transaction && failure
+
         nil
       end
 
       private
+
+      def transient_subscriber_failure(error)
+        return error if TransientErrors::CLASSES.any? { |klass| error.is_a?(klass) }
+        return unless defined?(ActiveSupport::Notifications::InstrumentationSubscriberError) &&
+                      error.is_a?(ActiveSupport::Notifications::InstrumentationSubscriberError)
+
+        error.exceptions.each do |exception|
+          failure = transient_subscriber_failure(exception)
+          return failure if failure
+        end
+        nil
+      end
 
       # A report can happen inside the caller's or the job's transaction. The
       # savepoint keeps a failed query of a subscriber from breaking it.

@@ -115,7 +115,7 @@ awards require an explicit policy and must not be silently deleted.
 From the Redmine root, run `bundle exec rake pervoka_achievement:legacy_inventory`
 while still on v1.6. This read-only advisory scan lists plugin-relative paths,
 line numbers, and legacy interface tokens, including the 21 built-in class
-names, `check_achievement` and `achievement_class`. Dynamic calls and excluded
+names, `check_achievement`, `registered_achievements`, `achievement_class`, common `Class.new(Achievement)` and multiline inheritance in Ruby/templates including Jbuilder. Dynamic calls and excluded
 or oversized files require manual review. It does not execute plugin code or
 automatically modify an integration. Resolve every finding that is an actual
 legacy dependency before upgrading; test a copy of your installation.

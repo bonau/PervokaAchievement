@@ -132,6 +132,28 @@ RSpec.describe AdminAchievementsController, type: :controller do
       expect(setting.custom_title).to eq 'Updated Title'
     end
 
+    it 'preserves every stored text byte when an unchanged decoded settings page is submitted' do
+      setting = AchievementSetting.create!(achievement_type: 'CreateFirstIssueAchievement', enabled: true,
+                                           custom_title: 'R&D', custom_description: 'a < b', custom_quote: 'Safe')
+      # Simulate historical encoded text, including tags represented as text.
+      setting.update_columns(custom_title: 'Use &lt;code&gt;', custom_description: 'R&amp;D',
+                             custom_quote: 'a &lt; b')
+      original = setting.reload.attributes.slice('custom_title', 'custom_description', 'custom_quote', 'updated_at')
+      patch :bulk_update, params: { settings: { setting.achievement_type => {
+        enabled: '1', custom_points: '', custom_title: 'Use <code>',
+        custom_description: 'R&D', custom_quote: 'a < b'
+      } } }
+      expect(setting.reload.attributes.slice(*original.keys)).to eq(original)
+
+      patch :bulk_update, params: { settings: { setting.achievement_type => {
+        enabled: '1', custom_points: '20', custom_title: 'Use <code>',
+        custom_description: 'Changed <b>text</b>', custom_quote: 'a < b'
+      } } }
+      expect(setting.reload.custom_title).to eq('Use &lt;code&gt;')
+      expect(setting.custom_description).to eq('Changed text')
+      expect(setting.custom_quote).to eq('a &lt; b')
+    end
+
     it 'saves custom_points when provided' do
       patch :bulk_update, params: {
         settings: {

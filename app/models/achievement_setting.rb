@@ -24,6 +24,8 @@ class AchievementSetting < ActiveRecord::Base
 
   def sanitize_custom_text
     %i[custom_title custom_description custom_quote].each do |attr|
+      next unless new_record? || will_save_change_to_attribute?(attr)
+
       value = send(attr)
       send(:"#{attr}=", strip_tags(value)) if value.present?
     end
