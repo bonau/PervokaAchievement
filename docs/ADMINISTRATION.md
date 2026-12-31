@@ -8,11 +8,11 @@ PervokaAchievement adds one permission that can be assigned to roles:
 
 - **View achievements** (`view_achievements`) — allows users to see the achievement list, their profile, the leaderboard, and the profile hook on user pages.
 
-Go to **Administration > Roles and permissions** and check **View achievements** for each role that should have access. The v1.3.1 migration preserves access for existing logged-in roles; admins can revoke it. For fresh installations, assign permission after loading default role data.
+Go to **Administration > Roles and permissions** and check **View achievements** for each role that should have access. The v1.3.1 migration preserves access for existing logged-in roles; admins can revoke it. For fresh installations, assign permission after loading default role data. Follow the [README walkthrough](../README.md#3-grant-normal-users-permission).
 
 ## Admin Panel
 
-Navigate to **Administration > Achievements** (`/admin/achievements`) to manage all registered achievements.
+Navigate to **Administration > Achievement Settings** (`/admin/achievements`) to manage all registered achievements.
 
 ### Enable / Disable Achievements
 
