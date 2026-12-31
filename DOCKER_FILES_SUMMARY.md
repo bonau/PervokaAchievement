@@ -136,8 +136,8 @@ redmine:
 ### 手動啟動
 
 ```bash
-# 1. 建立環境變數檔案
-cp .env.example .env
+# 1. 依 README 的 Docker 指南建立環境變數檔案（全新安裝）
+# 既有安裝請保留原設定。
 
 # 2. 建立並啟動容器
 docker-compose up -d --build
@@ -185,7 +185,7 @@ docker-compose logs -f redmine
 1. **更改所有預設密碼**
    ```bash
    # 在 .env 檔案中設定強密碼
-   POSTGRES_PASSWORD=your_strong_password
+   PERVOKA_DB_PASSWORD=your_strong_password
    REDMINE_SECRET_KEY_BASE=your_secret_key
    ```
 
@@ -216,7 +216,7 @@ docker-compose logs -f redmine
 |------|-------|------|
 | `POSTGRES_DB` | redmine | PostgreSQL 資料庫名稱 |
 | `POSTGRES_USER` | redmine | PostgreSQL 使用者 |
-| `POSTGRES_PASSWORD` | redmine_password | PostgreSQL 密碼 |
+| `PERVOKA_DB_PASSWORD` | (必須設定) | PostgreSQL 密碼（沿用既有資料庫的密碼） |
 | `REDMINE_SECRET_KEY_BASE` | (請設定) | Rails 應用程式密鑰 |
 
 ### 可選的變數
@@ -224,7 +224,7 @@ docker-compose logs -f redmine
 | 變數 | 預設值 | 說明 |
 |------|-------|------|
 | `REDMINE_LANG` | zh-TW | 預設語言 |
-| `REDMINE_PORT` | 3000 | 外部存取埠號 |
+| `REDMINE_BIND_ADDRESS` | 127.0.0.1 | 主機綁定位址（服務埠固定為 3000） |
 
 ## 🧪 測試指令
 

@@ -1,4 +1,8 @@
 "zh-TW":
+  text_achievement_settings_invalid_field: "未儲存任何設定。請檢查「%{achievement}」的「%{field}」欄位。點數須為範圍內的非負整數，自訂文字儲存後不得超過 255 字元。"
+  label_achievement_unknown_setting: "未知成就或設定"
+  text_custom_rule_limit_exceeded: "每個事件只評估依 ID 排序的前 %{limit} 條啟用規則。請停用超額規則以恢復正常運作。"
+  text_custom_rule_limit_reached: "每個事件最多啟用 %{limit} 條規則。"
   text_achievement_definitions_inactive: "部分外掛成就尚未生效，既有獎項仍可查看。"
   text_achievement_definition_identity_unbound: "等待該外掛執行資料庫遷移（redmine:plugins:migrate）"
   text_achievement_undefined_types: "以下獎項的成就已沒有定義。獎項仍可查看；沒有自訂點數時不計分，沒有類型的舊獎項則保留原本的預設點數。"

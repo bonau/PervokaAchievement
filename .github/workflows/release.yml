@@ -34,6 +34,16 @@ jobs:
           # 寫入到文件
           echo "${CHANGELOG}" > CHANGELOG.txt
           
+          # Put version-specific upgrade warnings first in the actual release.
+          # Reuse the canonical note from CHANGELOG.md, not a separate copy.
+          echo "upgrade_warning<<EOF" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF#refs/tags/}" = "v2.0.1" ]; then
+            warning=$(sed -n '/^## \[2\.0\.1\]/,/^## /{ /^> .*Important upgrade warning/p; }' CHANGELOG.md)
+            test -n "$warning"
+            printf '%s\n' "$warning" >> "$GITHUB_OUTPUT"
+          fi
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
           # 設置輸出
           echo "changelog<<EOF" >> "$GITHUB_OUTPUT"
           echo "${CHANGELOG}" >> $GITHUB_OUTPUT
@@ -49,6 +59,8 @@ jobs:
         uses: softprops/action-gh-release@v3.0.0
         with:
           body: |
+            ${{ steps.changelog.outputs.upgrade_warning }}
+
             ## Changes in this Release
             
             ${{ steps.changelog.outputs.changelog }}

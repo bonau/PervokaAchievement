@@ -2,6 +2,16 @@
 <div class="contextual"><%= link_to l(:label_custom_achievement_new), new_admin_custom_achievement_path, class: 'icon icon-add' %></div>
 <p><%= link_to l(:label_achievement_admin), admin_achievements_path %></p>
 <p class="subtitle"><%= l(:text_custom_achievement_intro) %></p>
+<% if @over_limit_events.any? %>
+  <div class="flash warning" id="custom-rule-limit-warning">
+    <%= l(:text_custom_rule_limit_exceeded, limit: PervokaAchievement::RuleCatalog::MAX_ACTIVE_PER_EVENT) %>
+    <ul>
+      <% @over_limit_events.each do |event, count| %>
+        <li><%= event %>: <%= count %></li>
+      <% end %>
+    </ul>
+  </div>
+<% end %>
 <% if @rules.empty? %>
   <p class="nodata"><%= l(:label_no_data) %></p>
 <% else %>

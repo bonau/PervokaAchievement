@@ -104,6 +104,47 @@ RSpec.describe PervokaAchievement::DomainEventJob, type: :job do
     expect(actor.awarded?(another)).to be(false)
   end
 
+  it 'does not take a rule lock for a nonmatching expression' do
+    rule = CustomAchievementRule.create!(attributes)
+    expect(CustomAchievementRule).not_to receive(:lock)
+    run_event(facts('notes_length' => 1))
+    expect(actor.awarded?(rule)).to be(false)
+  end
+
+  it 'rechecks enablement after a matching rule has been read' do
+    rule = CustomAchievementRule.create!(attributes)
+    allow(CustomAchievementRule).to receive(:lock).and_wrap_original do |original, *args|
+      rule.update_columns(enabled: false)
+      original.call(*args)
+    end
+    run_event(facts)
+    expect(actor.awarded?(rule)).to be(false)
+  end
+
+  it 'keeps existing awards but skips all new awards and receipts for inactive actors, even with old packets' do
+    historical = Achievement.create!(user: actor, type: 'FirstLoveAchievement')
+    rule = CustomAchievementRule.create!(attributes.merge(target_count: 2))
+    actor.update_columns(status: User::STATUS_LOCKED)
+    run_event(facts)
+    run_event(facts.except('event_id', 'schema_version'))
+    expect(actor.achievements.pluck(:id)).to eq([historical.id])
+    expect(rule.custom_achievement_receipts.count).to eq(0)
+  end
+
+  it 'continues processing the bounded first rules when excess rules already exist' do
+    stub_const('PervokaAchievement::RuleCatalog::MAX_ACTIVE_PER_EVENT', 2)
+    first = CustomAchievementRule.create!(attributes)
+    second = CustomAchievementRule.create!(attributes)
+    excess = CustomAchievementRule.create!(attributes.merge(enabled: false))
+    expect(excess.update(enabled: true)).to be(false)
+    excess.update_columns(enabled: true, enabled_at: Time.current, first_enabled_at: Time.current)
+    run_event(facts)
+    expect(actor.awarded?(first)).to be(true)
+    expect(actor.awarded?(second)).to be(true)
+    expect(actor.awarded?(excess)).to be(false)
+    expect(actor.awarded?('FirstCommentAchievement')).to be(true)
+  end
+
   it 'rolls back a failed receipt/award transaction, then retries without losing progress' do
     rule = CustomAchievementRule.create!(attributes.merge(target_count: 2))
     run_event(facts)

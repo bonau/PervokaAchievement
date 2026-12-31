@@ -174,25 +174,13 @@ docker rmi pervoka-achievement-redmine
 
 1. **更改密鑰**
 
-建立 `.env` 檔案（從 `.env.example` 複製）：
-
-```bash
-cp .env.example .env
-```
-
-生成新的密鑰：
-
-```bash
-docker run --rm redmine:5.1 bundle exec rake secret
-```
-
-將生成的密鑰填入 `.env` 檔案的 `REDMINE_SECRET_KEY_BASE`。
+全新安裝請依 [README 的 Docker 指南](README.md#docker) 產生唯一的密鑰與資料庫密碼。既有安裝請保留原設定；如果必須輪替應用程式密鑰，先備份並安排維護時段，現有登入工作階段可能失效。
 
 2. **更改資料庫密碼**
 
 在 `.env` 檔案中修改：
 ```env
-POSTGRES_PASSWORD=your_strong_password_here
+PERVOKA_DB_PASSWORD=your_strong_password_here
 ```
 
 3. **使用反向代理**
@@ -258,7 +246,7 @@ docker-compose logs postgres
 
 **常見原因**：
 - 資料庫尚未準備好：等待幾秒後重試
-- 埠號被佔用：修改 `.env` 中的 `REDMINE_PORT`
+- 埠號被佔用：修改 Compose 的主機埠對應，不變更容器內的 3000 埠
 - 記憶體不足：增加 Docker 可用記憶體
 
 ### 問題：Plugin 未顯示
@@ -405,10 +393,10 @@ docker-compose exec redmine bundle exec rake redmine:plugins:test NAME=pervoka_a
 |---------|-------|------|
 | `POSTGRES_DB` | redmine | PostgreSQL 資料庫名稱 |
 | `POSTGRES_USER` | redmine | PostgreSQL 使用者名稱 |
-| `POSTGRES_PASSWORD` | redmine_password | PostgreSQL 密碼 |
+| `PERVOKA_DB_PASSWORD` | (必須設定) | PostgreSQL 密碼（沿用既有資料庫的密碼） |
 | `REDMINE_LANG` | zh-TW | Redmine 預設語言 |
 | `REDMINE_SECRET_KEY_BASE` | (必須設定) | Rails 密鑰 |
-| `REDMINE_PORT` | 3000 | Redmine 服務埠號 |
+| `REDMINE_BIND_ADDRESS` | 127.0.0.1 | 主機綁定位址（服務埠固定為 3000） |
 
 ## 📚 相關資源
 

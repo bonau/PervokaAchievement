@@ -29,11 +29,8 @@ fi
 # 檢查 .env 檔案
 if [ ! -f .env ]; then
     echo -e "${YELLOW}警告：未找到 .env 檔案。${NC}"
-    echo "建立 .env 檔案從 .env.example..."
-    cp .env.example .env
-    echo -e "${GREEN}✓ 已建立 .env 檔案${NC}"
-    echo -e "${YELLOW}⚠ 生產環境請務必修改 .env 中的密碼和密鑰！${NC}"
-    echo ""
+    echo "請先依 README 的 Docker 指南建立 .env，或還原既有安裝的設定。"
+    exit 1
 fi
 
 # 顯示選項

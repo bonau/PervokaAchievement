@@ -1,4 +1,8 @@
 ja:
+  text_achievement_settings_invalid_field: "設定は保存されませんでした。%{achievement} の %{field} を確認してください。ポイントは範囲内の非負整数、カスタムテキストは保存時255文字以内です。"
+  label_achievement_unknown_setting: "不明な実績または設定"
+  text_custom_rule_limit_exceeded: "各イベントではID順の先頭%{limit}件の有効なルールのみ評価されます。上限を超えるルールを無効にしてください。"
+  text_custom_rule_limit_reached: "各イベントで有効にできるルールは%{limit}件までです。"
   text_achievement_definitions_inactive: "一部のプラグイン実績は有効になっていません。獲得済みの実績は引き続き表示されます。"
   text_achievement_definition_identity_unbound: "プラグインのデータベース移行（redmine:plugins:migrate）を待っています"
   text_achievement_undefined_types: "定義がなくなった実績の獲得記録です。引き続き表示されますが、カスタムポイントがない場合は加算されません。種類のない古い記録は従来の既定ポイントを保ちます。"

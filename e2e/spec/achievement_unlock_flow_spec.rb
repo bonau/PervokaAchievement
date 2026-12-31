@@ -322,6 +322,24 @@ RSpec.describe 'Achievement Unlock Flow' do
     take_screenshot('07b_admin_active_plugin_definition')
     page.execute_script('window.scrollTo(0, 0)')
 
+    # The server must reject a bad field even when client-side limits are bypassed.
+    field = find('input[name="settings[CreateFirstIssueAchievement][custom_points]"]')
+    draft_title = find('input[name="settings[FirstLoveAchievement][custom_title]"]')
+    expect(draft_title[:maxlength]).to eq('255')
+    draft_title.set('Unsaved draft')
+    page.execute_script('arguments[0].value = "2147483648"; arguments[0].form.noValidate = true', field)
+    find('input[type="submit"][name="commit"]').click
+    expect(page).to have_css('.flash.error', text: /No settings were saved.*Hello World.*Points/)
+    expect(page).to have_no_css('.flash.notice', text: /Successful update/)
+    expect(page).to have_field('settings[CreateFirstIssueAchievement][custom_points]', with: '2147483648')
+    expect(page).to have_css('input[name="settings[CreateFirstIssueAchievement][custom_points]"][aria-invalid="true"]')
+    expect(page).to have_field('settings[FirstLoveAchievement][custom_title]', with: 'Unsaved draft')
+    page.execute_script('window.scrollTo(0, 0)')
+    take_screenshot('07c_invalid_settings')
+    visit '/admin/achievements'
+    expect(page).to have_field('settings[CreateFirstIssueAchievement][custom_points]', with: '')
+    expect(page).to have_field('settings[FirstLoveAchievement][custom_title]', with: '')
+
     # Use the disposable installation's fresh actor and ensure issue creation
     # itself did not award the comment achievement.
     award = '.achievement_entry.unlocked h3'

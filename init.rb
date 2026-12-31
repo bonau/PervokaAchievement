@@ -1,8 +1,13 @@
+require_relative 'lib/pervoka_achievement/deployment_secret'
+if Rails.env.production?
+  PervokaAchievement::DeploymentSecret.validate!(ENV, resolved_secret: Rails.application.secret_key_base)
+end
+
 Redmine::Plugin.register :pervoka_achievement do
   name 'Pervoka Achievement plugin'
   author 'munouzin'
   description 'An extensible achievement system for redmine, a fantastic project management web application.'
-  version '2.0.0'
+  version '2.0.1'
   url 'https://github.com/bonau/PervokaAchievement'
   author_url 'https://github.com/bonau'
   settings default: { 'notification_poll_interval' => '3' }, partial: 'settings/pervoka_achievement'

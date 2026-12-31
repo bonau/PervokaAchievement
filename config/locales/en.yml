@@ -1,4 +1,8 @@
 en:
+  text_achievement_settings_invalid_field: "No settings were saved. Check %{achievement}, field: %{field}. Points must be non-negative whole numbers within range; custom text must fit 255 stored characters."
+  label_achievement_unknown_setting: "Unknown achievement or settings"
+  text_custom_rule_limit_exceeded: "Only the first %{limit} enabled rules for each event (by ID) are evaluated. Disable excess rules to restore normal operation."
+  text_custom_rule_limit_reached: "Only %{limit} enabled rules per event are permitted."
   text_achievement_definitions_inactive: "Some plugin achievements are not active. Existing awards remain readable."
   text_achievement_definition_identity_unbound: "waiting for its plugin's database migration (redmine:plugins:migrate)"
   text_achievement_undefined_types: "Stored awards whose achievement is no longer defined. They stay readable; without a point override they add no points. Awards without a type keep their former default points."

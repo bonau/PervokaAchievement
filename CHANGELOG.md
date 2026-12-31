@@ -2,6 +2,14 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [2.0.1]
+
+> **Important upgrade warning (v2.0.1):** Production Redmine installations still using the former example application secret will refuse to start. Before upgrading, back up the database and configuration, generate a unique secret with `openssl rand -hex 64`, and replace the effective application secret in your private configuration (for Docker Compose, `REDMINE_SECRET_KEY_BASE` in the existing `.env`). Do not overwrite the database password or regenerate the entire environment file. Deploy the same new secret to every web and worker process. All users must sign in again after rotation; review Redmine's guidance for any data protected by the old key. See the [upgrade instructions](https://github.com/bonau/PervokaAchievement/blob/v2.0.1/README.md#docker).
+
+- Harden deployment configuration and validate administrator settings atomically.
+- Keep bounded rule evaluation deterministic, avoid unnecessary rule-row locks, and consistently exclude inactive users.
+- Display rule-limit warnings and keep evaluating eligible rules within the configured bound.
+
 ## [2.0.0]
 
 Read the [migration guide](docs/V2_MIGRATION.md) before upgrading. Redmine does not start while a plugin still registers 1.x achievements.

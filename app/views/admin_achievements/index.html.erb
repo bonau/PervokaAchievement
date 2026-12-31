@@ -45,12 +45,14 @@
       <tbody>
         <% @definitions.each do |definition| %>
           <% setting = @settings[definition.name] || AchievementSetting.new(enabled: true) %>
+          <% submitted = (@submitted_values || {}).fetch(definition.name, {}) %>
+          <% invalid_field = @invalid_type == definition.name ? @invalid_field : nil %>
           <% seed = PervokaAchievement::BuiltinRules.for_type(definition.name) %>
           <tr class="<%= cycle('odd', 'even') %>"<% if seed %> data-rule-source="builtin"<% end %>>
             <td class="center" data-label="<%= l(:field_enabled) %>">
               <%= hidden_field_tag "settings[#{definition.name}][enabled]", '0' %>
               <label class="sr-only" for="settings_<%= definition.parameter_name %>_enabled"><%= l(:field_enabled) %> - <%= l(definition.locale_prefix(:title)) %></label>
-              <%= check_box_tag "settings[#{definition.name}][enabled]", '1', setting.enabled?, id: "settings_#{definition.parameter_name}_enabled" %>
+              <%= check_box_tag "settings[#{definition.name}][enabled]", '1', submitted.fetch(:enabled, setting.enabled? ? '1' : '0') == '1', 'aria-invalid': invalid_field == :enabled ? 'true' : nil, id: "settings_#{definition.parameter_name}_enabled" %>
             </td>
             <td class="achievement-setting-name" data-label="<%= l(:label_achievement_name) %>">
               <%= l(definition.locale_prefix(:title)) %>
@@ -67,24 +69,28 @@
               <% end %>
             </td>
             <td data-label="<%= l(:label_achievement_points) %>">
-              <%= number_field_tag "settings[#{definition.name}][custom_points]",
-                                   setting.respond_to?(:custom_points) ? setting.custom_points : nil,
-                                   'aria-label': "#{l(:label_achievement_points)} - #{l(definition.locale_prefix(:title))}", placeholder: definition.points, min: 0, style: 'width: 60px' %>
+              <% points_options = { 'aria-label': "#{l(:label_achievement_points)} - #{l(definition.locale_prefix(:title))}", 'aria-invalid': invalid_field == :custom_points ? 'true' : nil, placeholder: definition.points, style: 'width: 60px' } %>
+              <% points_value = submitted.fetch(:custom_points, setting.custom_points) %>
+              <% if invalid_field == :custom_points || (submitted.key?(:custom_points) && points_value.present? && !/\A-?[0-9]+\z/.match?(points_value)) %>
+                <%= text_field_tag "settings[#{definition.name}][custom_points]", points_value, points_options.merge(inputmode: 'numeric') %>
+              <% else %>
+                <%= number_field_tag "settings[#{definition.name}][custom_points]", points_value, points_options.merge(min: 0, max: 2147483647) %>
+              <% end %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_title) %>">
               <%= text_field_tag "settings[#{definition.name}][custom_title]",
-                                 PervokaAchievement::DisplayText.plain(setting.custom_title),
-                                 'aria-label': "#{l(:label_achievement_custom_title)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:title)), size: 25 %>
+                                 submitted.fetch(:custom_title, PervokaAchievement::DisplayText.plain(setting.custom_title)),
+                                 maxlength: 255, 'aria-invalid': invalid_field == :custom_title ? 'true' : nil, 'aria-label': "#{l(:label_achievement_custom_title)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:title)), size: 25 %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_description) %>">
               <%= text_field_tag "settings[#{definition.name}][custom_description]",
-                                 PervokaAchievement::DisplayText.plain(setting.custom_description),
-                                 'aria-label': "#{l(:label_achievement_custom_description)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:description)), size: 35 %>
+                                 submitted.fetch(:custom_description, PervokaAchievement::DisplayText.plain(setting.custom_description)),
+                                 maxlength: 255, 'aria-invalid': invalid_field == :custom_description ? 'true' : nil, 'aria-label': "#{l(:label_achievement_custom_description)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:description)), size: 35 %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_quote) %>">
               <%= text_field_tag "settings[#{definition.name}][custom_quote]",
-                                 PervokaAchievement::DisplayText.plain(setting.custom_quote),
-                                 'aria-label': "#{l(:label_achievement_custom_quote)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:quote)), size: 30 %>
+                                 submitted.fetch(:custom_quote, PervokaAchievement::DisplayText.plain(setting.custom_quote)),
+                                 maxlength: 255, 'aria-invalid': invalid_field == :custom_quote ? 'true' : nil, 'aria-label': "#{l(:label_achievement_custom_quote)} - #{l(definition.locale_prefix(:title))}", placeholder: l(definition.locale_prefix(:quote)), size: 30 %>
             </td>
           </tr>
         <% end %>

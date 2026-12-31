@@ -23,11 +23,12 @@ sudo usermod -aG docker $USER
 ### 步驟 2：建立環境變數檔案
 
 ```bash
-# 複製範例檔案
-cp .env.example .env
-
-# （可選）編輯 .env 檔案修改密碼
-nano .env
+# 僅限全新安裝；既有安裝請保留原有設定。
+umask 077
+if [ ! -e .env ]; then
+  (set -C; printf 'PERVOKA_DB_PASSWORD=%s\nREDMINE_SECRET_KEY_BASE=%s\n' \
+    "$(openssl rand -hex 32)" "$(openssl rand -hex 64)" > .env)
+fi
 ```
 
 ### 步驟 3：啟動服務
