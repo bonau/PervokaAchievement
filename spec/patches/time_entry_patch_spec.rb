@@ -17,11 +17,6 @@ RSpec.describe PervokaAchievement::Patches::TimeEntryPatch, type: :model do
     expect(TimeEntry < described_class).to be_truthy
   end
 
-  it 'retains the legacy direct check' do
-    expect(TimeTrackerAchievement).to receive(:check_conditions_for).with(entry)
-    entry.check_achievement
-  end
-
   it 'publishes a minimal committed create event for the time owner' do
     allow(PervokaAchievement::DomainEventJob).to receive(:perform_later)
     entry.author = User.find(1)

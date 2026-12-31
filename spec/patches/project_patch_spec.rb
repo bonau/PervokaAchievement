@@ -24,8 +24,8 @@ RSpec.describe PervokaAchievement::Patches::ProjectPatch, type: :model do
     2.times { events.each { |name, facts| PervokaAchievement::DomainEventJob.perform_now(name, facts) } }
     expect(user.achievements.where(type: 'CloseProjectAchievement').count).to eq(1)
     expect(other.achievements.where(type: 'ItMustBeKiddingAchievement').count).to eq(1)
-    expect(user.awarded?(ItMustBeKiddingAchievement)).to be(false)
-    expect(other.awarded?(CloseProjectAchievement)).to be(false)
+    expect(user.awarded?('ItMustBeKiddingAchievement')).to be(false)
+    expect(other.awarded?('CloseProjectAchievement')).to be(false)
   end
 
   it 'does not publish an operation rolled back by its caller' do

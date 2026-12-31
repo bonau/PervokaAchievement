@@ -4,8 +4,8 @@ class AchievementProgress < ActiveRecord::Base
   validates :achievement_type, presence: true
   validates :user_id, uniqueness: { scope: :achievement_type }
 
-  def self.for(user, achievement_class)
-    find_or_initialize_by(user_id: user.id, achievement_type: achievement_class.name)
+  def self.for(user, definition)
+    find_or_initialize_by(user_id: user.id, achievement_type: definition.name)
   end
 
   def target_count
@@ -25,6 +25,6 @@ class AchievementProgress < ActiveRecord::Base
   private
 
   def definition
-    Achievement.issuer_for(achievement_type)
+    Achievement.definition_for_type(achievement_type)
   end
 end

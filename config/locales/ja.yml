@@ -1,7 +1,8 @@
 ja:
   text_achievement_definitions_inactive: "一部のプラグイン実績は有効になっていません。獲得済みの実績は引き続き表示されます。"
   text_achievement_definition_identity_unbound: "プラグインのデータベース移行（redmine:plugins:migrate）を待っています"
-  text_achievement_definition_legacy_class_present: "以前のクラスがまだ登録されており、引き続きそのクラスが処理します"
+  text_achievement_undefined_types: "定義がなくなった実績の獲得記録です。引き続き表示されますが、カスタムポイントがない場合は加算されません。種類のない古い記録は従来の既定ポイントを保ちます。"
+  label_achievement_without_type: "（種類なし）"
   label_achievement_notification_poll_interval: "リアルタイム通知の確認間隔"
   label_achievement_notification_page_load_only: "ページ読み込み時のみ（ポーリング無効）"
   text_achievement_notification_seconds: "%{count} 秒"

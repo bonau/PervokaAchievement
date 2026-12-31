@@ -86,13 +86,6 @@ RSpec.describe PervokaAchievement::PluginDefinitions do
       .to raise_error(ArgumentError, /already replaced/)
   end
 
-  it 'does not change what the 1.x registry queries report' do
-    define
-    expect(api.registered?(:reviewer)).to be(false)
-    expect(api.registered_keys).to eq([])
-    expect(Achievement.registered_class_for('sample_plugin:reviewer')).to be_nil
-  end
-
   it 'keeps administrator rules on core events in the model, not only in the editor' do
     rule = CustomAchievementRule.new(title: 'A', description: 'B', event_name: event, condition_json: '{"always":true}')
     expect(rule).not_to be_valid
@@ -112,76 +105,26 @@ RSpec.describe PervokaAchievement::PluginDefinitions do
 
     fixtures :users
 
-    def unregister(klass)
-      Achievement.registered_achievements.delete(klass)
-      api.external_achievements.delete_if { |_, value| value == klass }
-      Object.send(:remove_const, klass.name)
-    end
-
-    it 'reads exactly like the former class once it is adopted' do
-      klass = api.register_achievement(:legacy_review, **options)
-      expected = reading.call(klass)
+    it 'reads exactly like the former class' do
+      AchievementSetting.create!(achievement_type: 'LegacyReviewAchievement', custom_points: 44)
       definition = define(replaces: 'LegacyReviewAchievement', **options)
-      expect(reading.call(definition)).to eq(expected)
+      expect(reading.call(definition)).to eq(
+        ['LegacyReviewAchievement', 'legacy_review_achievement', 'legacy_review', 'achievement.legacy_review_achievement.title',
+         :social, :gold, 30, 44, [:skill], 10]
+      )
     end
 
-    [:class_first, :definition_first].each do |order|
-      it "lets a registered class win with #{order}" do
-        steps = [-> { api.register_achievement(:legacy_review) }, -> { define(replaces: 'LegacyReviewAchievement') }]
-        steps.reverse! if order == :definition_first
-        steps.each(&:call)
-        api.adopt_type!('sample_plugin:reviewer', 'LegacyReviewAchievement')
-        definition = api.definition('sample_plugin:reviewer')
-        expect(described_class.inactive_reason(definition)).to eq('legacy_class_present')
-        expect(Achievement.issuer_for('LegacyReviewAchievement')).to eq(LegacyReviewAchievement)
+    it 'refuses the types of the built-in achievements in any letter case' do
+      %w[FirstLoveAchievement FIRSTLoveAchievement Achievement].each do |type|
+        expect { define(replaces: type) }.to raise_error(ArgumentError, /built-in/), type
+        expect { api.adopt_type!('sample_plugin:reviewer', type) }.to raise_error(ArgumentError, /built-in/), type
       end
-    end
-
-    # MySQL compares these names without case, so both would share one history.
-    [:class_first, :definition_first, :hand_written].each do |order|
-      it "lets a class win whose name differs only in letter case with #{order}" do
-        written = Class.new(Achievement) { define_singleton_method(:target_count) { 10 } } if order == :hand_written
-        steps = [-> { written ? stub_const('LegacyReviewAchievement', written) : api.register_achievement(:legacy_review, **options) },
-                 -> { define(replaces: 'LEGACYReviewAchievement', **options) }]
-        steps.reverse! if order == :definition_first
-        steps.each(&:call)
-        expect { api.adopt_type!('sample_plugin:reviewer', 'LEGACYReviewAchievement') }.to raise_error(ArgumentError, /letter case/)
-        # Also when the ownership was recorded before the class came back.
-        AchievementIdentity.adopt!('sample_plugin:reviewer', 'LEGACYReviewAchievement')
-        definition = api.definition('sample_plugin:reviewer')
-        expect(described_class.inactive_reason(definition)).to eq('legacy_class_present')
-        expect(described_class.effective_keys(event)).to eq([])
-
-        actor = User.find(2)
-        # Even a packet that names the definition must not award.
-        PervokaAchievement::DomainEventJob.perform_now(event, {
-          'actor_id' => actor.id, 'subject_id' => 1, 'occurred_at' => Time.current.utc.iso8601(6), 'schema_version' => 4,
-          'event_id' => SecureRandom.uuid, 'plugin_definitions' => ['sample_plugin:reviewer'],
-          'approved' => true, 'lines' => 1, 'note' => ''
-        })
-        expect(AchievementProgress.where(user_id: actor.id)).to be_empty
-        LegacyReviewAchievement.increment_progress_for(actor, increment: 10)
-        expect(actor.achievements.pluck(:type)).to include('LegacyReviewAchievement')
-        expect(AchievementProgress.find_by!(user_id: actor.id).achievement_type).to eq('LegacyReviewAchievement')
-        expect(actor.achievements.reload.find { |award| award.type == 'LegacyReviewAchievement' }.definition).to eq(LegacyReviewAchievement)
-      ensure
-        Achievement.registered_achievements.delete(written) if written
-      end
-    end
-
-    it 'lets a hand-written subclass win too' do
-      klass = Class.new(Achievement)
-      stub_const('HandWrittenReviewAchievement', klass)
-      definition = define(replaces: 'HandWrittenReviewAchievement')
-      expect(described_class.inactive_reason(definition)).to eq('legacy_class_present')
-    ensure
-      Achievement.registered_achievements.delete(klass)
+      expect(AchievementIdentity.count).to eq(0)
     end
 
     it 'keeps awards readable but issues nothing until the type is adopted' do
-      klass = api.register_achievement(:legacy_review, **options)
-      award = klass.create!(user: user)
-      unregister(klass)
+      Achievement.insert_all!([{ user_id: user.id, type: 'LegacyReviewAchievement', created_at: Time.current, updated_at: Time.current }])
+      award = Achievement.find_by!(user_id: user.id, type: 'LegacyReviewAchievement')
       definition = define(replaces: 'LegacyReviewAchievement', **options)
       expect(described_class.inactive_reason(definition)).to eq('identity_unbound')
       expect(Achievement.find(award.id).definition).to be_a(Achievement::ArchivedDefinition)

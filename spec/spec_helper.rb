@@ -47,6 +47,15 @@ RSpec.configure do |config|
     mocks.verify_partial_doubles = true
   end
 
+  # Rails wraps an example in a transaction that never commits. Events,
+  # awards and diagnostics must not wait for it. Examples without it use the real check.
+  config.before do
+    wrapper = ActiveRecord::Base.connection.open_transactions
+    if wrapper.positive?
+      allow(PervokaAchievement::TransactionParticipant).to receive(:transaction_open?) { |connection| connection.open_transactions > wrapper }
+    end
+  end
+
   config.shared_context_metadata_behavior = :apply_to_host_groups
   config.order = :random
   Kernel.srand config.seed

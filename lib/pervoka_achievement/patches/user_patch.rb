@@ -7,22 +7,20 @@ module PervokaAchievement
         has_many :achievements
       end
 
+      # @param achievement [String, CustomAchievementRule, #name] a stored type,
+      #   a custom rule or a definition
       def awarded?(achievement)
         if achievement.is_a?(CustomAchievementRule)
           achievements.where(custom_achievement_rule_id: achievement.id).exists?
         else
-          achievements.where(type: achievement.to_s).exists?
+          type = achievement.respond_to?(:name) ? achievement.name : achievement.to_s
+          Achievement.awarded?(id, type)
         end
       end
 
-      def award(achievement)
-        return achievement.create(user: self) if achievement == Achievement
-
-        Achievement.with_actor_lock(self) do
-          next if achievements.where(type: achievement.sti_name).lock.exists?
-
-          achievement.create!(user: self)
-        end
+      # Removed in v2.0: awards nothing.
+      def award(*, **)
+        LegacyInterface.ignored('User#award')
       end
 
       def achievement_score

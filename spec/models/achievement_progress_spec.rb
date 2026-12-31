@@ -29,39 +29,41 @@ RSpec.describe AchievementProgress, type: :model do
 
     it 'returns an existing record if one exists' do
       existing = AchievementProgress.create!(user: user, achievement_type: 'FirstLoveAchievement', current_count: 3)
-      result = AchievementProgress.for(user, FirstLoveAchievement)
+      result = AchievementProgress.for(user, Achievement.definition_for_type('FirstLoveAchievement'))
       expect(result.id).to eq existing.id
       expect(result.current_count).to eq 3
     end
 
     it 'returns a new record if none exists' do
-      result = AchievementProgress.for(user, FirstLoveAchievement)
+      result = AchievementProgress.for(user, Achievement.definition_for_type('FirstLoveAchievement'))
       expect(result).to be_new_record
       expect(result.achievement_type).to eq 'FirstLoveAchievement'
     end
   end
 
+  def define_progress(target)
+    allow(Redmine::Plugin).to receive(:installed?).with('sample_plugin').and_return(true)
+    PervokaAchievement::Api.define_achievement('sample_plugin:progress', event: 'issue.closed',
+      condition: { 'always' => true }, target_count: target)
+  end
+
+  after { PervokaAchievement::Api.reset! }
+
   describe '#percentage' do
     it 'returns 0 when target_count is nil' do
       progress = AchievementProgress.new(user: user, achievement_type: 'FirstLoveAchievement', current_count: 5)
-      # FirstLoveAchievement.target_count is nil
       expect(progress.percentage).to eq 0
     end
 
-    it 'calculates percentage correctly for known progress class' do
-      # Create a temporary subclass with target_count
-      stub_const('TestProgressAchievement', Class.new(Achievement) {
-        def self.target_count; 10; end
-      })
-      progress = AchievementProgress.new(user: user, achievement_type: 'TestProgressAchievement', current_count: 3)
+    it 'calculates percentage correctly for a known definition' do
+      define_progress(10)
+      progress = AchievementProgress.new(user: user, achievement_type: 'sample_plugin:progress', current_count: 3)
       expect(progress.percentage).to eq 30
     end
 
     it 'caps at 100 percent' do
-      stub_const('TestProgressAchievement', Class.new(Achievement) {
-        def self.target_count; 5; end
-      })
-      progress = AchievementProgress.new(user: user, achievement_type: 'TestProgressAchievement', current_count: 10)
+      define_progress(5)
+      progress = AchievementProgress.new(user: user, achievement_type: 'sample_plugin:progress', current_count: 10)
       expect(progress.percentage).to eq 100
     end
   end
@@ -73,18 +75,14 @@ RSpec.describe AchievementProgress, type: :model do
     end
 
     it 'returns true when current_count meets target' do
-      stub_const('TestProgressAchievement', Class.new(Achievement) {
-        def self.target_count; 5; end
-      })
-      progress = AchievementProgress.new(user: user, achievement_type: 'TestProgressAchievement', current_count: 5)
+      define_progress(5)
+      progress = AchievementProgress.new(user: user, achievement_type: 'sample_plugin:progress', current_count: 5)
       expect(progress.complete?).to be true
     end
 
     it 'returns false when current_count is below target' do
-      stub_const('TestProgressAchievement', Class.new(Achievement) {
-        def self.target_count; 5; end
-      })
-      progress = AchievementProgress.new(user: user, achievement_type: 'TestProgressAchievement', current_count: 3)
+      define_progress(5)
+      progress = AchievementProgress.new(user: user, achievement_type: 'sample_plugin:progress', current_count: 3)
       expect(progress.complete?).to be false
     end
   end

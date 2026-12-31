@@ -77,7 +77,7 @@ module PervokaAchievement
     rescue *TransientErrors::CLASSES
       raise
     rescue StandardError => error
-      Rails.logger.error("PervokaAchievement builtin seed #{seed.key} failed (#{error.class})")
+      Rails.logger.error("PervokaAchievement builtin seed #{seed.rule_key} failed (#{error.class})")
     end
     private_class_method :evaluate_seed
 

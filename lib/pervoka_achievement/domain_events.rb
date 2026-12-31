@@ -140,7 +140,7 @@ module PervokaAchievement
     # observation without writing/locking the marker in the source transaction.
     def self.first_authored_issue?(issue, author)
       FirstAchievementOccurrence.candidate do
-        !author.awarded?(CreateFirstIssueAchievement) &&
+        !author.awarded?('CreateFirstIssueAchievement') &&
           !Issue.where(author_id: author.id).where.not(id: issue.id).exists?
       end
     end
@@ -155,7 +155,7 @@ module PervokaAchievement
         current_journal_id = issue.current_journal&.id
         history = history.where.not(journal_id: current_journal_id) if current_journal_id
         earlier = history.where(old_value: ids.map(&:to_s)).or(history.where(value: ids.map(&:to_s)))
-        !assignee.awarded?(FirstLoveAchievement) && !ids.include?(prior_assignee) &&
+        !assignee.awarded?('FirstLoveAchievement') && !ids.include?(prior_assignee) &&
           !Issue.where(assigned_to_id: ids).where.not(id: issue.id).exists? && !earlier.exists?
       end
     end

@@ -2,6 +2,30 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [2.0.0]
+
+Read the [migration guide](docs/V2_MIGRATION.md) before upgrading. Redmine does not start while a plugin still registers 1.x achievements.
+
+### Removed
+- Achievement subclasses, including the 21 built-in classes, `Api.register_achievement`, synchronous condition checks (`check_conditions_for`, `check_achievement`) and `payload[:achievement_class]`.
+- `Api.award`, `Api.increment_progress` and `User#award` no longer award. They return `nil` and write one log line, so that they cannot fail the change of a user. `Api.registered?` and `Api.registered_keys` return `false` and `[]`.
+
+### Changed
+- The built-in achievements are immutable data. Their types, names, order, points, texts, icons and REST output are the same as in v1.6.
+- Every `achievement_unlocked` payload has `achievement_key` and `achievement_definition`.
+- A new award needs exactly one known identity: a defined type, compared exactly, or a custom rule.
+- The settings page lists stored awards that nothing defines any more, with their number.
+
+### Fixed
+- An old award without any type shows "Archived achievement" instead of "Translation missing".
+- Subscribers of `event_rejected.pervoka_achievement` and `event_failed.pervoka_achievement` now run after the open transaction has ended. On MySQL, a subscriber that ran into a deadlock could leave a source change or a delivery half saved.
+- Events, award mail and `achievement_unlocked` wait for the commit of every open transaction. Inside an outer transaction with `joinable: false`, they were sent when a nested transaction ended, even if the outer one was rolled back later. Transactional tests of plugins need [one more line of setup](docs/API.md).
+- Types are compared exactly on every database. On MySQL, an old award or setting in another letter case was taken for the built-in one. An award of a custom rule no longer counts as an award of its stored type.
+
+### Upgrade notes
+- No database migration and no change to stored rows since v1.6. Event schema stays at 5, and packets of every version since v1.1 are still read. You can go back to v1.6.0 without a downgrade.
+- Deliver notification mail that was queued before v1.6 on the old version first.
+
 ## [1.6.0]
 
 - Prepare for v2.0 with a read-only legacy-interface inventory, scalar achievement IDs in notification mail jobs, and a documented pre-upgrade queue drain.

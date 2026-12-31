@@ -66,11 +66,11 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
   ].freeze
 
   it 'has one immutable seed and matching old identity for every builtin' do
-    expect(described_class::SEEDS.map(&:legacy_type)).to match_array(CASES.flat_map(&:last).uniq)
+    expect(described_class::SEEDS.map(&:type)).to match_array(CASES.flat_map(&:last).uniq)
     expect(described_class::SEEDS.size).to eq(21)
     expect(described_class::SEEDS).to be_frozen
     expect(described_class::SEEDS.all? { |seed| seed.frozen? && seed.condition_json.frozen? }).to be(true)
-    expect(described_class::SEEDS.all? { |seed| seed.key.start_with?('builtin:') }).to be(true)
+    expect(described_class::SEEDS.all? { |seed| seed.rule_key.start_with?('builtin:') }).to be(true)
     expect(described_class.for_type('CustomRule:1')).to be_nil
   end
 
@@ -115,7 +115,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
 
   it 'preserves the old award id, dates, settings, progress, score and callbacks across queued packet versions' do
     timestamp = 2.days.ago.change(usec: 0)
-    old_award = ResolveFirstIssueAchievement.create!(user: actor, created_at: timestamp, notified_at: timestamp)
+    old_award = Achievement.create!(type: 'ResolveFirstIssueAchievement', user: actor, created_at: timestamp, notified_at: timestamp)
     AchievementSetting.create!(achievement_type: 'ResolveFirstIssueAchievement', custom_title: 'Legacy title', custom_points: 42)
     progress = AchievementProgress.create!(user: actor, achievement_type: 'ResolveFirstIssueAchievement', current_count: 3)
     custom = CustomAchievementRule.create!(title: 'New rule', description: 'New rule text', enabled: true,
@@ -129,7 +129,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
     expect(actor.achievements.pluck(:id)).to eq([old_award.id])
     expect(old_award.reload.created_at).to eq(timestamp)
     expect(old_award.notified_at).to eq(timestamp)
-    expect(old_award.definition).to eq(ResolveFirstIssueAchievement)
+    expect(old_award.definition).to equal(described_class.for_type('ResolveFirstIssueAchievement'))
     expect(Achievement.text_for(old_award, :title)).to eq('Legacy title')
     expect(actor.achievement_score).to eq(42)
     expect(progress.reload.current_count).to eq(3)
@@ -148,7 +148,7 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
     run_event('issue.closed', { 'hours_since_created' => 25, 'days_until_due' => -1, 'priority_position' => 3 })
     expect(actor.achievements.where(type: 'ResolveFirstIssueAchievement').pluck(:id)).to eq([legacy_award.id])
     expect(custom.achievements.count).to eq(1)
-    expect(payloads.count { |p| p[:achievement_class] == ResolveFirstIssueAchievement }).to eq(1)
+    expect(payloads.count { |p| p[:achievement_key] == 'ResolveFirstIssueAchievement' }).to eq(1)
     expect(actor.achievement_score).to eq(42 + custom.points)
   ensure
     PervokaAchievement::Api.reset!
@@ -156,24 +156,24 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
 
   it 'backfills missing milestone awards on a later qualifying event without relaxing custom first-event rules' do
     [
-      ['issue.created', 'first_issue', CreateFirstIssueAchievement],
-      ['issue.assigned', 'first_love', FirstLoveAchievement]
-    ].each do |event, flag, klass|
-      setting = AchievementSetting.create!(achievement_type: klass.name, enabled: false)
+      ['issue.created', 'first_issue', 'CreateFirstIssueAchievement'],
+      ['issue.assigned', 'first_love', 'FirstLoveAchievement']
+    ].each do |event, flag, type|
+      setting = AchievementSetting.create!(achievement_type: type, enabled: false)
       first_rule = CustomAchievementRule.create!(title: "First #{event}", description: 'Strict first',
         event_name: event, condition_json: { field: flag, op: 'eq', value: true }.to_json, enabled: true)
       later_rule = CustomAchievementRule.create!(title: "Later #{event}", description: 'Known later',
         event_name: event, condition_json: { field: flag, op: 'eq', value: false }.to_json, enabled: true)
       run_event(event, { flag => true })
-      expect(actor.awarded?(klass)).to be(false)
+      expect(actor.awarded?(type)).to be(false)
       expect(first_rule.achievements.count).to eq(1)
       expect(later_rule.achievements.count).to eq(0)
       setting.update!(enabled: true)
       run_event(event, { flag => nil })
-      expect(actor.awarded?(klass)).to be(true)
+      expect(actor.awarded?(type)).to be(true)
       expect(later_rule.achievements.count).to eq(0)
       2.times { run_event(event, { flag => false }) }
-      expect(actor.achievements.where(type: klass.name).count).to eq(1)
+      expect(actor.achievements.where(type: type).count).to eq(1)
       expect(first_rule.achievements.count).to eq(1)
       expect(later_rule.achievements.count).to eq(1)
     end
@@ -199,18 +199,16 @@ RSpec.describe PervokaAchievement::BuiltinRules, type: :job do
   it 'awards missing milestones to existing users even when the strict flags are false' do
     run_event('issue.created', { 'first_issue' => false })
     run_event('issue.assigned', { 'first_love' => false })
-    expect(actor.awarded?(CreateFirstIssueAchievement)).to be(true)
-    expect(actor.awarded?(FirstLoveAchievement)).to be(true)
+    expect(actor.awarded?('CreateFirstIssueAchievement')).to be(true)
+    expect(actor.awarded?('FirstLoveAchievement')).to be(true)
   end
 
-  it 'honors legacy settings and serializes the explicit 1.x award entry point with queued awards' do
+  it 'honors stored settings and awards once' do
     setting = AchievementSetting.create!(achievement_type: 'FirstCommentAchievement', enabled: false)
     run_event('journal.created', { 'notes_present' => true, 'notes_length' => 20 })
-    expect(actor.awarded?(FirstCommentAchievement)).to be(false)
+    expect(actor.awarded?('FirstCommentAchievement')).to be(false)
     setting.update!(enabled: true)
-    FirstCommentAchievement.check_comment(actor, notes_present: true)
-    run_event('journal.created', { 'notes_present' => true, 'notes_length' => 20 })
-    actor.award(FirstCommentAchievement)
+    2.times { run_event('journal.created', { 'notes_present' => true, 'notes_length' => 20 }) }
     expect(actor.achievements.where(type: 'FirstCommentAchievement').count).to eq(1)
   end
 end

@@ -25,10 +25,7 @@ RSpec.describe 'Pages with plugin definitions' do
       User.current = account
     end
 
-    def replace_class_with_definition
-      klass = api.external_achievements.delete(:legacy_review)
-      Achievement.registered_achievements.delete(klass)
-      Object.send(:remove_const, :LegacyReviewAchievement)
+    def migrate_to_definition
       api.define_achievement('sample_plugin:review', event: 'issue.closed', condition: { 'always' => true },
                                                      replaces: 'LegacyReviewAchievement', **options)
       api.adopt_type!('sample_plugin:review', 'LegacyReviewAchievement')
@@ -56,21 +53,33 @@ RSpec.describe 'Pages with plugin definitions' do
       JSON.parse(response.body)
     end
 
-    it 'returns identical profile and leaderboard JSON before and after the migration' do
+    it 'returns the profile and leaderboard JSON of the former class after the migration' do
       sign_in(user)
-      klass = api.register_achievement(:legacy_review, **options)
-      AchievementProgress.create!(user: user, achievement_type: klass.name, current_count: 4)
-      locked = snapshot(:index)
-      replace_class_with_definition
+      AchievementProgress.create!(user: user, achievement_type: 'LegacyReviewAchievement', current_count: 4)
+      migrate_to_definition
       migrated = snapshot(:index)
       entry = ->(body, group) { body.fetch(group).find { |item| item['type'] == 'LegacyReviewAchievement' } }
-      expect(entry.call(migrated, 'locked')).to eq(entry.call(locked, 'locked'))
-      expect(entry.call(migrated, 'locked')).to include('name' => 'legacy_review_achievement', 'target_count' => 10,
-                                                       'progress' => { 'current' => 4, 'target' => 10,
-                                                                       'percentage' => 40 })
+      expect(entry.call(migrated, 'locked')).to eq(
+        'type' => 'LegacyReviewAchievement', 'name' => 'legacy_review_achievement', 'category' => 'social',
+        'tier' => 'gold', 'points' => 30, 'tags' => ['skill'], 'target_count' => 10,
+        'progress' => { 'current' => 4, 'target' => 10, 'percentage' => 40 }
+      )
       Achievement.create!(user: user, type: 'LegacyReviewAchievement')
       expect(entry.call(snapshot(:index), 'unlocked')).to include('points' => 30, 'tags' => ['skill'], 'tier' => 'gold')
       expect(snapshot(:leaderboard).fetch('leaderboard').first).to include('score' => 30)
+    end
+
+    it 'returns points per achievement that add up to the total, also beside a setting in another letter case' do
+      sign_in(user)
+      AchievementSetting.create!(achievement_type: 'firstloveachievement', custom_points: 77)
+      now = Time.current
+      Achievement.insert_all!(%w[FirstLoveAchievement firstloveachievement].map do |type|
+        { user_id: user.id, type: type, created_at: now, updated_at: now }
+      end)
+      body = snapshot(:index)
+      expect(body.fetch('unlocked').to_h { |item| item.values_at('type', 'points') })
+        .to eq('FirstLoveAchievement' => 10, 'firstloveachievement' => 77)
+      expect(body.fetch('total_score')).to eq(87)
     end
 
     it 'renders locked, unlocked and disabled definitions' do
@@ -82,8 +91,8 @@ RSpec.describe 'Pages with plugin definitions' do
       AchievementSetting.create!(achievement_type: 'sample_plugin:disabled', enabled: false)
       get :index
       expect(response).to have_http_status(:ok)
-      expect(assigns(:unlockable_achievement_classes).map(&:name)).to include('sample_plugin:locked')
-      expect(assigns(:unlockable_achievement_classes).map(&:name)).not_to include('sample_plugin:unlocked',
+      expect(assigns(:unlockable_definitions).map(&:name)).to include('sample_plugin:locked')
+      expect(assigns(:unlockable_definitions).map(&:name)).not_to include('sample_plugin:unlocked',
                                                                                  'sample_plugin:disabled')
     end
   end

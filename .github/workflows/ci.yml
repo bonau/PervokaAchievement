@@ -213,7 +213,7 @@ jobs:
   docker-build:
     name: Docker Build and Boot Test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     
     steps:
       - name: Checkout Plugin
@@ -269,38 +269,79 @@ jobs:
           "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rake redmine:plugins:migrate NAME=pervoka_achievement VERSION=8'
           "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- 'abort "Expected v1.1 schema" if CustomAchievementRule.table_exists? || Achievement.column_names.include?("custom_achievement_rule_id"); actor = User.find_by!(login: "admin"); Achievement.insert_all!([{user_id: actor.id, type: "FirstLoveAchievement", created_at: Time.current, updated_at: Time.current}]); AchievementSetting.create!(achievement_type: "FirstLoveAchievement", enabled: true, custom_points: 42, custom_title: "Pre-upgrade award"); AchievementProgress.create!(user: actor, achievement_type: "FirstLoveAchievement", current_count: 3); puts "Synthetic v1.1 award, settings and progress seeded"'
           "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rake redmine:plugins:migrate NAME=pervoka_achievement'
-          "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- 'actor = User.find_by!(login: "admin"); legacy = actor.achievements.find_by!(type: "FirstLoveAchievement"); abort "Legacy identity changed" unless legacy.custom_achievement_rule_id.nil? && legacy.definition == FirstLoveAchievement; abort "Legacy metadata or score changed" unless Achievement.text_for(legacy, :title) == "Pre-upgrade award" && actor.achievement_score == 42; abort "Legacy progress changed" unless AchievementProgress.find_by!(user: actor, achievement_type: "FirstLoveAchievement").current_count == 3; puts "v1.1 data preserved across v1.2 migration"'
+          "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- 'actor = User.find_by!(login: "admin"); legacy = actor.achievements.find_by!(type: "FirstLoveAchievement"); abort "Legacy identity changed" unless legacy.custom_achievement_rule_id.nil? && legacy.definition.equal?(PervokaAchievement::BuiltinRules.for_type("FirstLoveAchievement")); abort "Legacy metadata or score changed" unless Achievement.text_for(legacy, :title) == "Pre-upgrade award" && actor.achievement_score == 42; abort "Legacy progress changed" unless AchievementProgress.find_by!(user: actor, achievement_type: "FirstLoveAchievement").current_count == 3; puts "v1.1 data preserved across v1.2 migration"'
           # docker exec does not inherit the entrypoint's exported SECRET_KEY_BASE.
           # Reuse the same configured value for this disposable one-shot runner.
           "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- 'abort "Plugin missing" unless Redmine::Plugin.find(:pervoka_achievement); abort "Migrations missing" unless Achievement.table_exists? && AchievementSetting.table_exists? && AchievementUserSetting.table_exists? && CustomAchievementRule.table_exists? && CustomAchievementReceipt.table_exists?; puts "Boot, plugin registration and database migrations passed"; Redmine::DefaultData::Loader.load("en") if Redmine::DefaultData::Loader.no_data?; ActiveJob::Base.queue_adapter = :inline; actor = User.find_by!(login: "admin"); User.current = actor; tracker = Tracker.first; project = Project.create!(name: "Synthetic CI project", identifier: "pervoka-smoke", tracker_ids: [tracker.id], enabled_module_names: ["issue_tracking"]); rule = CustomAchievementRule.create!(title: "Synthetic custom rule", description: "CI smoke", event_name: "issue.created", condition_json: {always: true}.to_json, enabled: true); Issue.create!(project: project, tracker: tracker, subject: "Synthetic committed issue", author: actor, status: IssueStatus.where(is_closed: false).first, priority: IssuePriority.first); abort "Committed award missing" unless actor.achievements.where(type: "CreateFirstIssueAchievement").count == 1; abort "Custom award missing" unless actor.achievements.where(custom_achievement_rule_id: rule.id).count == 1; puts "Production image committed issue and custom rule award passed"'
-      - name: Verify previous production images to v1.6 mixed-queue and delivery upgrade
+      - name: Verify upgrades from previous production images, and the way back to v1.6.0
         shell: bash
         run: |
           set -euo pipefail
+          scripts="$GITHUB_WORKSPACE/spec/upgrade"
+          v16=sha256:fd06e7cc1d8e02258b3e84c42fc4e8ff46a3c0934e12f18894ce0f955225c358
           cat > "$RUNNER_TEMP/pervoka-adoption-override.yml" <<EOF
           services:
             redmine:
               volumes:
                 - "$GITHUB_WORKSPACE/spec/fixtures/aaa_adoption_sample:/usr/src/redmine/plugins/aaa_adoption_sample:ro"
           EOF
-          verify_upgrade() {
-          local version="$1" digest="$2" schema="$3" previous
-          printf 'services:\n  redmine:\n    image: ghcr.io/bonau/pervokaachievement@%s\n' "$digest" > "$RUNNER_TEMP/pervoka-previous-override.yml"
           common=(docker compose --project-name pervoka-ci --env-file "$RUNNER_TEMP/pervoka-ci.env" -f docker-compose.yml)
-          old=("${common[@]}" -f "$RUNNER_TEMP/pervoka-previous-override.yml")
+          previous=("${common[@]}" -f "$RUNNER_TEMP/pervoka-previous-override.yml")
+          rollback=("${previous[@]}" -f "$RUNNER_TEMP/pervoka-adoption-override.yml")
           current=("${common[@]}" -f "$RUNNER_TEMP/pervoka-ci-override.yml" -f "$RUNNER_TEMP/pervoka-adoption-override.yml")
-          # New empty disposable database for the actual previous image.
-          "${current[@]}" down --volumes
-          "${old[@]}" pull redmine
-          "${old[@]}" up --no-build --detach --wait --wait-timeout 240
-          previous=$("${old[@]}" exec -T -e PERVOKA_FROM="$version" -e PERVOKA_SCHEMA="$schema" redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- 'abort "Unexpected previous version" unless Redmine::Plugin.find(:pervoka_achievement).version.to_s == ENV.fetch("PERVOKA_FROM"); ActiveJob::Base.queue_adapter = :inline; actor = User.find_by!(login: "admin"); award = ResolveFirstIssueAchievement.create!(user: actor, notified_at: Time.current); pending = TimeTrackerAchievement.create!(user: actor); marker = FirstAchievementOccurrence.create!(user_id: actor.id, event_kind: "issue.created", token: SecureRandom.uuid); AchievementSetting.create!(achievement_type: "ResolveFirstIssueAchievement", enabled: true, custom_title: "Upgrade retained", custom_points: 43); progress = AchievementProgress.create!(user: actor, achievement_type: "ResolveFirstIssueAchievement", current_count: 4); rule = CustomAchievementRule.create!(title: "Queued upgrade fixture", description: "Two committed comments", event_name: "journal.created", condition_json: {always: true}.to_json, target_count: 2, enabled: true); packet = {"actor_id"=>actor.id,"subject_id"=>1,"schema_version"=>Integer(ENV.fetch("PERVOKA_SCHEMA")),"event_id"=>SecureRandom.uuid,"occurred_at"=>Time.current.iso8601(6),"notes_present"=>true,"notes_length"=>25}; PervokaAchievement::DomainEventJob.perform_now("journal.created", packet); receipt = rule.custom_achievement_receipts.sole; external = PervokaAchievement::Api.register_achievement(:adoption_sample, points: 25); external_award = PervokaAchievement::Api.award(:adoption_sample, actor) || actor.achievements.find_by!(type: "AdoptionSampleAchievement"); AchievementSetting.create!(achievement_type: external.name, enabled: true, custom_points: 31); puts "UPGRADE_STATE:#{ {external_id: external_award.id, external_created_at: external_award.reload.created_at.iso8601(6), award_id: award.id, pending_id: pending.id, marker_id: marker.id, marker_token: marker.token, legacy_mail_args: ActiveJob::Arguments.serialize([actor, award]), created_at: award.reload.created_at.iso8601(6), notified_at: award.notified_at.iso8601(6), progress_id: progress.id, rule_id: rule.id, receipt_id: receipt.id, packet: packet}.to_json }"' | sed -n 's/^UPGRADE_STATE://p')
-          test -n "$previous"
-          "${current[@]}" up --no-build --detach --force-recreate --no-deps --wait --wait-timeout 240 redmine
-          "${current[@]}" exec -T -e PERVOKA_FROM="$version" -e PERVOKA_UPGRADE_EXPECTED="$previous" redmine sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- 'abort "Not v1.6.0" unless Redmine::Plugin.find(:pervoka_achievement).version.to_s == "1.6.0"; abort "v1.5 tables missing" unless AchievementIdentity.table_exists? && AchievementEventReceipt.table_exists?; state = JSON.parse(ENV.fetch("PERVOKA_UPGRADE_EXPECTED")); ActiveJob::Base.queue_adapter = :inline; actor = User.find_by!(login: "admin"); award = Achievement.find(state.fetch("award_id")); abort "Historical identity or metadata lost" unless award.user_id == actor.id && award.definition == ResolveFirstIssueAchievement && award.created_at.iso8601(6) == state.fetch("created_at") && award.notified_at.iso8601(6) == state.fetch("notified_at") && Achievement.text_for(award, :title) == "Upgrade retained" && award.definition.effective_points == 43; external = Achievement.find(state.fetch("external_id")); abort "External award not adopted" unless external.type == "AdoptionSampleAchievement" && external.achievement_key == "aaa_adoption_sample:first" && external.created_at.iso8601(6) == state.fetch("external_created_at") && external.definition.effective_points == 31; PervokaAchievement::Api.emit("aaa_adoption_sample.sample.done", user: actor, subject_id: 1, facts: {"amount" => 1}); abort "External award repeated" unless actor.achievements.where(type: "AdoptionSampleAchievement").count == 1; marker = FirstAchievementOccurrence.find(state.fetch("marker_id")); abort "Historical first marker lost" unless marker.token == state.fetch("marker_token") && marker.claimed_event_id.nil? && marker.earliest_nonfirst_at.nil?; abort "Historical marker reawarded" unless FirstAchievementOccurrence.resolve(actor.id, "issue.created", SecureRandom.uuid, Time.current, true) == false; abort "Queued old mail no longer decodes" unless Mailer.achievement_unlocked(*ActiveJob::Arguments.deserialize(state.fetch("legacy_mail_args"))).subject == Mailer.achievement_unlocked(actor, award.id).subject; pending = Achievement.find(state.fetch("pending_id")); abort "Pending notice changed" unless pending.notified_at.nil? && pending.notification_claim_token.nil?; claims = PervokaAchievement::NotificationClaims.claim(actor); abort "Old delivered award claimed" if claims.fetch(:notifications).any? { |entry| entry.fetch(:id) == award.id }; abort "Pending award omitted" unless claims.fetch(:notifications).any? { |entry| entry.fetch(:id) == pending.id }; abort "Premature delivery" unless pending.reload.notified_at.nil?; PervokaAchievement::NotificationClaims.acknowledge(actor, claims.fetch(:token)); abort "Acknowledgment failed" unless pending.reload.notified_at.present?; abort "Historical progress lost" unless AchievementProgress.find(state.fetch("progress_id")).current_count == 4; rule = CustomAchievementRule.find(state.fetch("rule_id")); original = state.fetch("packet"); abort "Receipt lost" unless rule.custom_achievement_receipts.pluck(:id) == [state.fetch("receipt_id")]; PervokaAchievement::DomainEventJob.perform_now("issue.closed", {"actor_id"=>actor.id,"speed_runner"=>false,"early_bird"=>false,"long_haul"=>false,"priority_expert"=>false}); PervokaAchievement::DomainEventJob.perform_now("journal.created", original); abort "Retry counted twice" unless rule.custom_achievement_receipts.count == 1; PervokaAchievement::DomainEventJob.perform_now("journal.created", original.merge("schema_version"=>5,"event_id"=>SecureRandom.uuid,"occurred_at"=>Time.current.iso8601(6))); abort "Mixed-version custom award missing" unless rule.achievements.count == 1 && rule.custom_achievement_receipts.count == 2; abort "Duplicate builtin award" unless actor.achievements.where(type: "ResolveFirstIssueAchievement").pluck(:id) == [award.id] && actor.achievements.where(type: "FirstCommentAchievement").count == 1; puts "v#{ENV.fetch("PERVOKA_FROM")} production image data, external award, delivery state and mixed-version queue preserved by v1.6"'
+          without_sample=("${common[@]}" -f "$RUNNER_TEMP/pervoka-ci-override.yml")
+          state=
+          use_image() { printf 'services:\n  redmine:\n    image: ghcr.io/bonau/pervokaachievement@%s\n' "$1" > "$RUNNER_TEMP/pervoka-previous-override.yml"; }
+          start() { "$@" up --no-build --detach --force-recreate --no-deps --wait --wait-timeout 240 redmine; }
+          # run_ruby <code> <compose command...>: one script in the running image.
+          run_ruby() {
+            local code="$1"; shift
+            "$@" exec -T -e PERVOKA_FROM="$version" -e PERVOKA_SCHEMA="$schema" -e PERVOKA_STATE="$state" redmine \
+              sh -c 'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; exec bundle exec rails runner "$@"' -- "$code"
+          }
+          # Runs a script that ends by printing the state for the next one.
+          next_state() {
+            run_ruby "$@" > "$RUNNER_TEMP/pervoka-state.log" || { grep -v '^UPGRADE_STATE:' "$RUNNER_TEMP/pervoka-state.log"; return 1; }
+            state=$(sed -n 's/^UPGRADE_STATE://p' "$RUNNER_TEMP/pervoka-state.log")
+            test -n "$state"
+          }
+          verify_upgrade() {
+            version="$1" schema="$3" state=
+            use_image "$2"
+            # New empty disposable database for the actual previous image.
+            "${current[@]}" down --volumes
+            "${previous[@]}" pull redmine
+            "${previous[@]}" up --no-build --detach --wait --wait-timeout 240
+            next_state "$(cat "$scripts/seed_previous.rb")" "${previous[@]}"
+            start "${current[@]}"
+            run_ruby "$(cat "$scripts/verify_upgrade.rb")" "${current[@]}"
           }
           verify_upgrade 1.3.1 sha256:63d887f03540b1e20ea70d20cd815c4aa5ea62a69e58d2516b334fc722a545e9 2
           verify_upgrade 1.4.0 sha256:8b8e95eeb866cccfe7729239b8f4fa4236326f33c2e1104bc257364f13940cb2 4
           verify_upgrade 1.5.0 sha256:e20c9e1b8b16fb1599917fa55aaa133d27c619d1c2d3b4b60badc5308ad8d3c5 4
+          verify_upgrade 1.6.0 "$v16" 5
+
+          # Back to v1.6.0 with awards, progress, notices and packets that v2.0
+          # created, without a migration, and forward again.
+          next_state "$(cat "$scripts/snapshot.rb" "$scripts/before_rollback.rb")" "${current[@]}"
+          start "${rollback[@]}"
+          next_state "$(cat "$scripts/snapshot.rb" "$scripts/after_rollback.rb")" "${rollback[@]}"
+          grep identical "$RUNNER_TEMP/pervoka-state.log"
+          start "${current[@]}"
+          run_ruby "$(cat "$scripts/snapshot.rb" "$scripts/compare_snapshot.rb")" "${current[@]}"
+
+          # The migrated plugin is removed: its awards and points override stay.
+          start "${without_sample[@]}"
+          run_ruby 'award = Achievement.find(JSON.parse(ENV.fetch("PERVOKA_STATE")).fetch("external_id")); abort "Removed plugin" unless award.definition.is_a?(Achievement::ArchivedDefinition) && award.definition.effective_points == 31 && Achievement.undefined_types.key?("AdoptionSampleAchievement"); puts "Awards of a removed plugin stay readable"' "${without_sample[@]}"
+
+          # An unmigrated plugin stops Redmine and names the migration guide.
+          for sample in zz_registering_sample zz_subclass_sample; do
+            "${without_sample[@]}" cp "$GITHUB_WORKSPACE/spec/fixtures/$sample" "redmine:/usr/src/redmine/plugins/$sample"
+            if run_ruby 'puts "BOOTED"' "${without_sample[@]}" > "$RUNNER_TEMP/unmigrated.log" 2>&1; then echo "Booted with $sample"; exit 1; fi
+            grep -m 1 'PervokaAchievement 2.0 removed .*docs/V2_MIGRATION.md' "$RUNNER_TEMP/unmigrated.log"
+            "${without_sample[@]}" exec -T -u root redmine rm -r "/usr/src/redmine/plugins/$sample"
+          done
+          run_ruby 'puts "Boots again without them"' "${without_sample[@]}"
       - name: Verify external type adoption in Redmine's real migration order
         shell: bash
         run: |

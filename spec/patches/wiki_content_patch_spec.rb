@@ -7,11 +7,6 @@ RSpec.describe PervokaAchievement::Patches::WikiContentPatch, type: :model do
   let(:user) { User.find(2) }
   let(:content) { WikiContent.find(1) }
 
-  it 'retains the legacy direct check' do
-    expect(WikiEditorAchievement).to receive(:check_conditions_for).with(content)
-    content.check_achievement
-  end
-
   it 'publishes a minimal committed edit event for the wiki author' do
     allow(PervokaAchievement::DomainEventJob).to receive(:perform_later)
     content.update!(author: user, text: 'Synthetic wiki update', comments: 'Synthetic note')

@@ -23,7 +23,7 @@ RSpec.describe 'Notification requests and the session cookie', type: :request do
   end
 
   it 'does not rewrite the cookie for successful, unauthorized and forbidden answers' do
-    FirstLoveAchievement.create!(user: user)
+    Achievement.create!(type: 'FirstLoveAchievement', user: user)
     expect([deliver(claim_path), session_cookie_written?]).to eq([200, false])
     token = JSON.parse(response.body).fetch('token')
     expect([deliver(acknowledge_path, token: token), session_cookie_written?]).to eq([204, false])

@@ -46,7 +46,7 @@ RSpec.describe PervokaAchievement::PluginEvents do
     AchievementProgress.find_by(user_id: user.id, achievement_type: "sample_plugin:#{key}")&.current_count
   end
 
-  it 'awards once on a match and gives subscribers a stable key without a class' do
+  it 'awards once on a match and gives subscribers a stable key and the definition' do
     definition = define(:approved, condition: { 'field' => 'approved', 'op' => 'eq', 'value' => true }, points: 25)
     payloads = []
     api.on(:achievement_unlocked) { |payload| payloads << payload }
@@ -55,17 +55,18 @@ RSpec.describe PervokaAchievement::PluginEvents do
     2.times { expect(emit).to be(true) }
     expect(user.achievements.where(type: 'sample_plugin:approved').count).to eq(1)
     expect(payloads.size).to eq(1)
-    expect(payloads.first).to include(achievement_key: 'sample_plugin:approved', achievement_definition: definition,
-                                      achievement_class: Achievement)
+    expect(payloads.first).to include(achievement_key: 'sample_plugin:approved', achievement_definition: definition)
+    expect(payloads.first).not_to have_key(:achievement_class)
     expect(user.achievement_score).to eq(25)
   end
 
-  it 'adds a stable key to the payload of built-in awards and keeps their class' do
+  it 'gives built-in awards the same payload, with their type as the key' do
     payloads = []
     api.on(:achievement_unlocked) { |payload| payloads << payload }
-    Achievement.transaction(requires_new: true) { FirstLoveAchievement.create!(user: user) }
-    expect(payloads.first).to include(achievement_key: 'FirstLoveAchievement', achievement_class: FirstLoveAchievement)
-    expect(payloads.first).not_to have_key(:achievement_definition)
+    Achievement.transaction(requires_new: true) { Achievement.create!(type: 'FirstLoveAchievement', user: user) }
+    expect(payloads.first).to include(achievement_key: 'FirstLoveAchievement',
+      achievement_definition: Achievement.definition_for_type('FirstLoveAchievement'))
+    expect(payloads.first).not_to have_key(:achievement_class)
   end
 
   it 'accumulates a declared contribution and counts one deduplication key once' do
@@ -168,15 +169,10 @@ RSpec.describe PervokaAchievement::PluginEvents do
     expect(AchievementProgress.find_by(user_id: user.id).current_count).to eq(1)
   end
 
-  it 'reports a type that is not adopted or still has its class, and changes nothing' do
-    api.register_achievement(:legacy_review, target_count: 5)
+  it 'reports a type that is not adopted, and changes nothing' do
     definition = define(:review, target_count: 5, replaces: 'LegacyReviewAchievement')
     emit
-    klass = api.external_achievements.delete(:legacy_review)
-    Achievement.registered_achievements.delete(klass)
-    Object.send(:remove_const, :LegacyReviewAchievement)
-    emit
-    expect(reasons).to eq(%w[legacy_class_present identity_unbound])
+    expect(reasons).to eq(%w[identity_unbound])
     expect(AchievementProgress.where(achievement_type: definition.stored_type)).to be_empty
   end
 
@@ -241,25 +237,18 @@ RSpec.describe PervokaAchievement::PluginEvents do
       AchievementProgress.find_by(user_id: user.id, achievement_type: type)&.current_count
     end
 
-    def unregister(key)
-      klass = api.external_achievements.delete(key)
-      Achievement.registered_achievements.delete(klass)
-      Object.send(:remove_const, klass.name)
-    end
-
     ['sample_plugin.review.completed', 'wiki.updated'].each do |name|
-      it "never counts a late #{name} again after its former class was replaced" do
-        api.register_achievement(:legacy_review, target_count: 5)
+      it "never counts a late #{name} again after its former 1.x type was adopted" do
+        # The former class had counted this event before the upgrade.
+        AchievementProgress.create!(user: user, achievement_type: 'LegacyReviewAchievement', current_count: 1)
         definition = define(:review, event: name, target_count: 5, replaces: 'LegacyReviewAchievement')
         late = hold do
           Achievement.transaction do
             name == event ? api.emit(name, user: user, subject_id: 1, facts: facts) : PervokaAchievement::DomainEvents.capture(user, name, user.id)
           end
-          api.increment_progress(:legacy_review, user)
         end
         expect(late.first.last['plugin_definitions']).to eq([])
 
-        unregister(:legacy_review)
         api.adopt_type!('sample_plugin:review', 'LegacyReviewAchievement')
         expect(PervokaAchievement::PluginDefinitions.inactive_reason(definition)).to be_nil
         late.each { |packet_name, value| job.perform_now(packet_name, value) }
@@ -315,29 +304,6 @@ RSpec.describe PervokaAchievement::PluginEvents do
           .to match_array(%w[FirstCommentAchievement sample_plugin:healthy])
         expect(user.achievements.where(custom_achievement_rule_id: rule.id).count).to eq(1)
         expect(reports.map { |_, payload| payload.values_at(:achievement_key, :reason) }).to eq([%w[sample_plugin:adopted delivery_failed]])
-      end
-    end
-
-    [true, false].each do |handled|
-      it "isolates a failed query of a subscriber that #{handled ? 'handles' : 'raises'} its error" do
-        subscriber = ActiveSupport::Notifications.subscribe(/\Aevent_(rejected|failed)\.pervoka_achievement\z/) do |*|
-          ActiveRecord::Base.connection.select_values('SELECT missing_column FROM achievement_identities')
-        rescue ActiveRecord::StatementInvalid
-          raise unless handled
-        end
-        define(:adopted, event: 'journal.created', replaces: 'LegacyReviewAchievement')
-        Achievement.where(user_id: user.id).delete_all
-        job.perform_now('journal.created', packet.merge('plugin_definitions' => [], 'notes_present' => true, 'notes_length' => 5))
-        expect(user.achievements.pluck(:type)).to eq(['FirstCommentAchievement'])
-
-        Achievement.transaction do
-          expect(api.emit(event, user: user, subject_id: 1, facts: {})).to be(false)
-          AchievementSetting.create!(achievement_type: 'SourceRecordStandIn', enabled: true)
-        end
-        expect(AchievementSetting.where(achievement_type: 'SourceRecordStandIn')).to exist
-        expect(reasons).to eq(%w[identity_unbound invalid_schema])
-      ensure
-        ActiveSupport::Notifications.unsubscribe(subscriber)
       end
     end
 

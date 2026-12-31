@@ -1,13 +1,68 @@
-# Preparing plugin integrations for v2.0
+# Upgrading to v2.0
 
-v1.5 **does not remove** legacy signatures, subclasses, registration, explicit
-awards/progress, REST identifiers, or stored awards. New conditions should use the
-closed JSON rule engine. Before v2.0, inventory extension-owned achievements and
-the places where the extension calls `check_conditions_for`, `Api.register_achievement`,
-`Api.award` or `Api.increment_progress`. Back up and test in a disposable upgraded
-Redmine database; deploy web and workers together.
+v2.0 removes the 1.x way of adding achievements with Ruby classes and direct awards. All
+conditions now go through the closed JSON rule engine. Stored awards, dates, settings,
+points, progress, notification state and REST identifiers stay as they are. There is no new
+database migration, and no row is rewritten.
 
-## Runnable migration today: a condition based on an existing event
+You are affected if you maintain or use **another plugin or a patch** that adds achievements
+to this one. If you only use the 21 built-in achievements and the rules from the
+administration pages, follow [Upgrade steps](#upgrade-steps) and skip the rest.
+
+## Upgrade steps
+
+1. While still on v1.6, look for plugins that use the old interface (from the Redmine root):
+
+   ```sh
+   bundle exec rake pervoka_achievement:legacy_inventory
+   ```
+
+   The scan is read-only and lists paths, lines and interface names. Dynamic calls,
+   unusual formatting (a comment between `<` and `Achievement`) and files reported as
+   `not scanned` need a manual look. Migrate or disable every plugin that really uses one.
+2. Back up the database and test the upgrade with a copy.
+3. Stop web and worker processes that create new work. Let the **mail queue finish on the old
+   version**. A notification mail queued before v1.6 refers to a Ruby class that v2.0 does not
+   have, and cannot be delivered afterwards. Do not delete these jobs. Finishing them also
+   works on v1.6 as a step in between.
+4. Install v2.0, run `redmine:plugins:migrate` (needed when you come from v1.5 or earlier, or
+   when a migrated plugin adopts a type) and start web and worker processes together.
+
+Event packets that are still in the queue are understood: v2.0 reads the packets of every
+version since v1.1 and writes the same schema 5 as v1.6.
+
+### Going back to v1.6.0
+
+Stop and drain v2.0, install v1.6.0 and start it again. No downgrade migration is needed.
+v1.6.0 reads awards, progress, settings, notices and queued packets that v2.0 created. Plugins
+that you migrated for v2.0 work in v1.6.0 too. Older versions need the steps in their own
+release notes.
+
+## What was removed
+
+| 1.x | In v2.0 | Replacement |
+|---|---|---|
+| `class MyAchievement < Achievement` | Fails when Redmine starts, and names this guide | `Api.define_event` and `Api.define_achievement`, then `Api.emit` where the patch was |
+| `Api.register_achievement(:key, ...)` | Fails when Redmine starts, and names this guide | `Api.define_achievement('plugin:key', ...)` |
+| `Api.award(:key, user)`, `user.award(...)` | Award nothing and return `nil` | `Api.emit` with the condition `{"always":true}` |
+| `Api.increment_progress(:key, user, increment: n)` | Counts nothing and returns `nil` | `target_count` with `increment_field`, for positive increments |
+| `Api.registered?`, `Api.registered_keys` | Return `false` and `[]` | `Api.definition('plugin:key')` |
+| `payload[:achievement_class]` | Not in the payload | `payload[:achievement_key]` or `payload[:achievement_definition]` |
+| The 21 classes such as `FirstLoveAchievement` | `NameError` | The type as a string: `user.awarded?('FirstLoveAchievement')` |
+| `check_conditions_for`, `increment_progress_for`, `check_achievement`, `Achievement.registered_achievements` | `NoMethodError` | None needed; conditions run in the background job |
+
+Starting fails on purpose for the first two: a plugin that silently stopped awarding would be
+harder to notice. The calls in the next three rows can run while a user saves an issue, so they
+never raise. The first call of each is written to the log as
+`PervokaAchievement legacy_call <name> removed_in_v2`. Search for `legacy_call` after the upgrade.
+
+A plugin that names a removed class or method directly does fail at that point. This is why the
+inventory comes first.
+
+An award now needs exactly one identity: a type that is defined, or a custom rule. Creating one
+without a type, with an unknown type or with other letter case is refused.
+
+## Moving a condition on an existing event
 
 Suppose a v1.x extension awards its first substantial comment by synchronously
 calling `Api.award(:substantial_comment, user)` from a Journal patch. Instead,
@@ -19,7 +74,7 @@ disabled draft using the existing event catalog:
 - condition: notes present AND length at least 200
 - target: 1 (or a count of distinct committed matching events)
 
-Exact JSON tree (accepted by the existing v1.2–v1.4 interpreter):
+Exact JSON tree (accepted since v1.2):
 
 ```json
 {"all":[{"field":"notes_present","op":"eq","value":true},{"field":"notes_length","op":"gte","value":200}]}
@@ -30,29 +85,15 @@ legacy issuer and enable the new rule only at a coordinated cutover. Do not crea
 a second enabled identity in a production database where the same achievement
 has already been awarded: the admin custom rule has a distinct `CustomRule:<id>`
 identity. If preserving an existing external class identity, use
-a class-free definition with `replaces` instead, as described below. Do not delete or
+a definition with `replaces` instead, as described below. Do not delete or
 relabel historical awards.
 
-## Class-free definitions, available since v1.5
+## Moving an achievement of your plugin
 
-v1.5 runs the new interface beside the unchanged 1.x interface, so a plugin can move before
-v2.0 removes the old one. [API.md](API.md#class-free-definitions-v15) lists every option.
+This works in v1.5, v1.6 and v2.0, so you can migrate and release your plugin before anyone
+upgrades. [API.md](API.md#defining-achievements) lists every option.
 
-| 1.x integration | Replacement in v1.5 and v2.0 |
-|---|---|
-| `class MyAchievement < Achievement` plus a patch invoking conditions | `Api.define_event` and `Api.define_achievement`, then `Api.emit` where the patch was. |
-| `Api.register_achievement(:key, ...)` (returns a class) | `Api.define_achievement('plugin:key', ...)` (returns a frozen descriptor). |
-| `Api.award(:key, user)` (returns the award) | `Api.emit` with the condition `{"always":true}`. Awards are asynchronous: to act on one, subscribe to `achievement_unlocked` and compare `achievement_key`. |
-| `Api.increment_progress(:key, user, increment: n)` | `target_count` with `increment_field`, for positive increments. |
-| `Api.registered?`, `Api.registered_keys` | `Api.definition('plugin:key')`. |
-| Comparing `payload[:achievement_class]` | Comparing `payload[:achievement_key]`. |
-
-Negative corrections and reversals have no replacement yet. Describe your case in an issue
-before v2.0 if you depend on them.
-
-### Moving an existing achievement
-
-Suppose `register_achievement(:code_reviewer, target_count: 1000, points: 15)` is in use.
+Suppose your 1.x plugin uses `register_achievement(:code_reviewer, target_count: 1000, points: 15)`.
 
 1. Remove the registration (or the subclass) and every `award`/`increment_progress` call.
 2. Define the event and the achievement with the same options, and name the old type:
@@ -86,55 +127,26 @@ Suppose `register_achievement(:code_reviewer, target_count: 1000, points: 15)` i
 Existing awards, dates, settings, progress, notification state, locale keys and the REST
 `type` and `name` stay as they are; no row is rewritten. A disabled achievement stays disabled.
 
-Until step 3 has run, existing awards are readable as archived awards without their points,
-and nothing new is awarded (`identity_unbound`). If the old class is still registered it keeps
-handling the type (`legacy_class_present`). Both states are listed in **Administration →
-Achievement Settings**. A claimed type can never move to another key, also after your plugin
-is removed. An event that was still in the queue when you replaced the class is not counted
-again, because the definition was not active when it happened.
+Until step 3 has run, existing awards are readable as archived awards without their points, and
+nothing new is awarded (`identity_unbound`). **Administration → Achievement Settings** lists
+this state. A claimed type can never move to another key, also after your plugin is removed. An
+event that was in the queue before the type was claimed is not counted later.
+
+Awards are asynchronous. To act on one, subscribe to `achievement_unlocked` and compare
+`achievement_key`. Negative corrections and reversals have no replacement; describe your case in
+an issue if you depend on them.
+
+Test with a real backup: existing award IDs, dates, settings, points, progress and notification
+state, the REST output, a disabled achievement, repeated events and queued packets. Do not
+delete historical duplicate awards silently.
 
 Going back to v1.4 (`redmine:plugins:migrate NAME=pervoka_achievement VERSION=12`) deletes the
 ownership records. After the next upgrade, Redmine still regards your adopting migration as
 done, so run it again: migrate your plugin down to the version before it
 (`NAME=my_plugin VERSION=<previous>`), then run `redmine:plugins:migrate`.
 
-### Existing external identity migration acceptance
+## Awards that nothing defines
 
-For each stable namespaced key, map the existing generated STI type to the new
-data definition before removing its subclass. Validate uniqueness and collision
-handling, keep existing award IDs, timestamps, points/settings/progress and
-`notified_at` values, and preserve known REST types. A missing extension remains
-readable as an archived unknown definition. Do not infer missing historical
-metadata or change scores retrospectively. Test a real previous-release backup,
-mixed old event packets, external API handoff, disabled rule, concurrent replay
-and all known recipients through the new engine. Existing historical duplicate
-awards require an explicit policy and must not be silently deleted.
-
-## Prepare in v1.6 before removing STI
-
-From the Redmine root, run `bundle exec rake pervoka_achievement:legacy_inventory`
-while still on v1.6. This read-only advisory scan lists plugin-relative paths,
-line numbers, and legacy interface tokens, including the 21 built-in class
-names, `check_achievement`, `registered_achievements`, `achievement_class`, common `Class.new(Achievement)` and multiline inheritance in Ruby/templates including Jbuilder. Dynamic calls and excluded
-or oversized files require manual review. It does not execute plugin code or
-automatically modify an integration. Resolve every finding that is an actual
-legacy dependency before upgrading; test a copy of your installation.
-
-v1.6 enqueues notification mail with a scalar achievement ID, and accepts the
-old object argument so existing queued messages can still finish. Stop producers
-and drain the mail queue **while on v1.6** before removing the achievement classes
-in v2.0. An older GlobalID referencing a removed class cannot deserialize after
-the upgrade. Coordinate web/worker shutdown and backup.
-
-v1.6 emits schema 5. Drain old workers and deploy web/workers together; a v1.5 worker
-does not process the new schema. To roll back, stop v1.6 producers and drain schema-5
-work first. Old first-observation rows retain their IDs and tokens; rolling back
-migration 015 removes only the new arbitration fields. Do not roll back database data
-without a backup. Existing stored text is not rewritten by v1.6 display corrections.
-
-For a direct v1.3.1, v1.4.0 or v1.5.0 → v2.0 upgrade, let legacy mail
-jobs finish on the source release before removing classes (or use the v1.6
-bridge and finish them there). Draining means delivering the jobs, not deleting
-them. Versioned domain-event packets are a separate compatibility contract;
-a successful stored-data downgrade does not guarantee recovery of in-flight
-mail or a packet version the older worker cannot read.
+Awards of a removed or unmigrated plugin, and old rows without a type, stay in the database and
+on the profile. **Administration → Achievement Settings** lists their types and numbers. They
+score as in v1.6: nothing without a stored point override, and 10 points for a row without a type.

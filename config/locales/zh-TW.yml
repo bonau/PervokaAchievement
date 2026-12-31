@@ -1,7 +1,8 @@
 "zh-TW":
   text_achievement_definitions_inactive: "部分外掛成就尚未生效，既有獎項仍可查看。"
   text_achievement_definition_identity_unbound: "等待該外掛執行資料庫遷移（redmine:plugins:migrate）"
-  text_achievement_definition_legacy_class_present: "舊類別仍在註冊中，繼續由舊類別處理"
+  text_achievement_undefined_types: "以下獎項的成就已沒有定義。獎項仍可查看；沒有自訂點數時不計分，沒有類型的舊獎項則保留原本的預設點數。"
+  label_achievement_without_type: "（沒有類型）"
   label_achievement_notification_poll_interval: "即時通知查詢間隔"
   label_achievement_notification_page_load_only: "僅於載入頁面時通知（停用輪詢）"
   text_achievement_notification_seconds: "%{count} 秒"

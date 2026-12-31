@@ -7,9 +7,6 @@ module PervokaAchievement
         after_create :capture_achievement_event
       end
 
-      def check_achievement
-        TeamPlayerAchievement.check_conditions_for(self)
-      end
       private
 
       def capture_achievement_event

@@ -19,31 +19,22 @@ RSpec.describe PervokaAchievement::Patches::UserPatch, type: :model do
     end
 
     it 'returns false when the user has not been awarded' do
-      expect(user.awarded?(FirstLoveAchievement)).to be false
+      expect(user.awarded?('FirstLoveAchievement')).to be false
     end
 
     it 'returns true when the user has been awarded' do
-      FirstLoveAchievement.create(user: user)
-      expect(user.awarded?(FirstLoveAchievement)).to be true
-    end
-  end
-
-  describe '#award' do
-    before { user.achievements.where(type: 'FirstLoveAchievement').destroy_all }
-
-    it 'is defined on User' do
-      expect(user).to respond_to(:award)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
+      expect(user.awarded?('FirstLoveAchievement')).to be true
+      expect(user.awarded?(Achievement.definition_for_type('FirstLoveAchievement'))).to be true
+      expect(user.awarded?(Achievement.definition_for_type('CloseProjectAchievement'))).to be false
     end
 
-    it 'creates a new achievement record' do
-      expect {
-        user.award(FirstLoveAchievement)
-      }.to change { user.achievements.count }.by(1)
-    end
-
-    it 'creates the correct achievement type' do
-      user.award(FirstLoveAchievement)
-      expect(user.achievements.where(type: 'FirstLoveAchievement')).to exist
+    it 'asks for a custom rule by its foreign key' do
+      rules = %w[A B].map do |title|
+        CustomAchievementRule.create!(title: title, description: 'Test', event_name: 'issue.closed', condition_json: '{"always":true}')
+      end
+      Achievement.create!(user: user, custom_achievement_rule: rules.first)
+      expect(rules.map { |rule| user.awarded?(rule) }).to eq([true, false])
     end
   end
 
@@ -59,15 +50,15 @@ RSpec.describe PervokaAchievement::Patches::UserPatch, type: :model do
     end
 
     it 'sums effective points for all achievements' do
-      FirstLoveAchievement.create(user: user)
-      CreateFirstIssueAchievement.create(user: user)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
+      Achievement.create(type: 'CreateFirstIssueAchievement', user: user)
       expect(user.achievement_score).to eq(
-        FirstLoveAchievement.effective_points + CreateFirstIssueAchievement.effective_points
+        %w[FirstLoveAchievement CreateFirstIssueAchievement].sum { |type| Achievement.definition_for_type(type).effective_points }
       )
     end
 
     it 'respects custom points from AchievementSetting' do
-      FirstLoveAchievement.create(user: user)
+      Achievement.create(type: 'FirstLoveAchievement', user: user)
       AchievementSetting.create!(achievement_type: 'FirstLoveAchievement', custom_points: 99)
       expect(user.achievement_score).to eq 99
       AchievementSetting.where(achievement_type: 'FirstLoveAchievement').delete_all

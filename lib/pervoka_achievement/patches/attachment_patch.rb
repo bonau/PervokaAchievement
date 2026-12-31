@@ -7,12 +7,6 @@ module PervokaAchievement
         after_save :publish_attachment_achievement_event
       end
 
-      # Preserve callers that explicitly request the legacy synchronous check.
-      def check_achievement
-        AttachAPictureAchievement.check_conditions_for(self)
-        PaperworkAchievement.check_conditions_for(self)
-      end
-
       private
 
       def publish_attachment_achievement_event

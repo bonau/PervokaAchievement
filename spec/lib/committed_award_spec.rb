@@ -34,7 +34,6 @@ RSpec.describe 'Committed award lifecycle', type: :model do
 
   it 'publishes only after outer commit, with other connections seeing the record' do
     api = PervokaAchievement::Api
-    api.register_achievement(:commit_fixture)
     @rule = CustomAchievementRule.create!(title: 'Commit fixture', description: 'Test', enabled: true,
       event_name: 'issue.created', condition_json: '{"always":true}')
     payloads = []
@@ -52,8 +51,8 @@ RSpec.describe 'Committed award lifecycle', type: :model do
       payloads << [record_id, visible]
     end
     Achievement.transaction do
-      Achievement.transaction(requires_new: true) { FirstLoveAchievement.create!(user: @actor) }
-      api.award(:commit_fixture, @actor)
+      Achievement.transaction(requires_new: true) { Achievement.create!(type: 'FirstLoveAchievement', user: @actor) }
+      Achievement.create!(type: 'CloseProjectAchievement', user: @actor)
       Achievement.create!(user: @actor, custom_achievement_rule: @rule)
       expect(payloads).to be_empty
     end
@@ -62,11 +61,40 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     expect(@actor.achievements.count).to eq(3)
     expect(Mailer).to have_received(:achievement_unlocked).exactly(3).times
     Achievement.transaction do
-      Achievement.transaction(requires_new: true) { FirstCommentAchievement.create!(user: @actor) }
+      Achievement.transaction(requires_new: true) { Achievement.create!(type: 'FirstCommentAchievement', user: @actor) }
       raise ActiveRecord::Rollback
     end
     expect(payloads.size).to eq(3)
     expect(@actor.achievements.where(type: 'FirstCommentAchievement')).to be_empty
+  end
+
+  # Rails runs commit callbacks of a nested transaction early in such a case.
+  it 'sends mail and the unlocked event once, only when a transaction that is not joinable commits' do
+    unlocked = []
+    PervokaAchievement::Api.on(:achievement_unlocked) do |payload|
+      unlocked << [payload.fetch(:achievement).type, Achievement.connection.transaction_open?]
+    end
+    award = lambda do |outcome|
+      Achievement.transaction(joinable: false) do
+        Achievement.create!(type: 'FirstLoveAchievement', user: @actor)
+        Achievement.transaction { Achievement.create!(type: 'CloseProjectAchievement', user: @actor) }
+        Achievement.transaction do
+          Achievement.create!(type: 'FirstCommentAchievement', user: @actor)
+          raise ActiveRecord::Rollback
+        end
+        expect(unlocked).to be_empty
+        expect(Mailer).not_to have_received(:achievement_unlocked)
+        raise ActiveRecord::Rollback if outcome == :rollback
+      end
+    end
+    award.call(:rollback)
+    expect(unlocked).to be_empty
+    expect(Mailer).not_to have_received(:achievement_unlocked)
+    expect(@actor.achievements.reload).to be_empty
+    award.call(:commit)
+    expect(unlocked).to match_array([['FirstLoveAchievement', false], ['CloseProjectAchievement', false]])
+    expect(Mailer).to have_received(:achievement_unlocked).twice
+    expect(@actor.achievements.reload.pluck(:type)).to match_array(%w[FirstLoveAchievement CloseProjectAchievement])
   end
 
   it 'retries transient evaluation failures instead of silently losing the event' do
@@ -76,7 +104,7 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     PervokaAchievement::DomainEventJob.queue_adapter = adapter
     failure = ActiveRecord::Deadlocked.new('synthetic transient error')
     allow(PervokaAchievement::BuiltinRules).to receive(:award).and_wrap_original do |method, seed, actor|
-      raise failure if seed.legacy_type == 'DetailedReporterAchievement'
+      raise failure if seed.type == 'DetailedReporterAchievement'
       method.call(seed, actor)
     end
     PervokaAchievement::DomainEventJob.perform_now('journal.created', packet)
@@ -99,7 +127,7 @@ RSpec.describe 'Committed award lifecycle', type: :model do
       PervokaAchievement::DomainEventJob.queue_adapter = adapter
       packet = { 'actor_id' => @actor.id, 'notes_present' => true, 'notes_length' => 200 }
       allow(PervokaAchievement::BuiltinRules).to receive(:award).and_wrap_original do |method, seed, actor|
-        raise error_class, 'synthetic transient error' if seed.legacy_type == 'DetailedReporterAchievement'
+        raise error_class, 'synthetic transient error' if seed.type == 'DetailedReporterAchievement'
         method.call(seed, actor)
       end
       PervokaAchievement::DomainEventJob.perform_now('journal.created', packet)
@@ -131,26 +159,29 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     PervokaAchievement::DomainEventJob.queue_adapter = previous
   end
 
-  it 'serializes independent legitimate award and progress calls' do
+  it 'serializes independent deliveries of awards and progress' do
     api = PervokaAchievement::Api
-    api.register_achievement(:concurrent_award_fixture)
-    api.register_achievement(:concurrent_progress_fixture, target_count: 80)
-    parallel do
-      20.times do
-        actor = User.find(@actor.id)
-        api.award(:concurrent_award_fixture, actor)
-        api.increment_progress(:concurrent_progress_fixture, actor)
-      end
+    allow(Redmine::Plugin).to receive(:installed?).and_call_original
+    allow(Redmine::Plugin).to receive(:installed?).with('sample_plugin').and_return(true)
+    api.define_achievement('sample_plugin:progress', event: 'wiki.updated', condition: { 'always' => true }, target_count: 80)
+    packets = Array.new(80) do
+      { 'actor_id' => @actor.id, 'subject_id' => 1, 'occurred_at' => Time.current.utc.iso8601(6), 'schema_version' => 5,
+        'event_id' => SecureRandom.uuid, 'plugin_definitions' => ['sample_plugin:progress'] }
     end
-    expect(@actor.achievements.where(type: 'ConcurrentAwardFixtureAchievement').count).to eq(1)
-    expect(@actor.achievements.where(type: 'ConcurrentProgressFixtureAchievement').count).to eq(1)
-    expect(AchievementProgress.find_by!(user_id: @actor.id, achievement_type: 'ConcurrentProgressFixtureAchievement').current_count).to eq(80)
+    parallel do |index|
+      packets.each_slice(20).to_a.fetch(index).each { |packet| PervokaAchievement::DomainEventJob.perform_now('wiki.updated', packet) }
+    end
+    expect(@actor.achievements.where(type: 'WikiEditorAchievement').count).to eq(1)
+    expect(@actor.achievements.where(type: 'sample_plugin:progress').count).to eq(1)
+    expect(AchievementProgress.find_by!(user_id: @actor.id, achievement_type: 'sample_plugin:progress').current_count).to eq(80)
     expect(@actor.reload.status).to eq(User::STATUS_ACTIVE)
+  ensure
+    AchievementEventReceipt.where(user_id: @actor.id).delete_all
   end
 
   it 'atomically claims and acknowledges a committed notification across real connections' do
-    awards = [FirstLoveAchievement, CreateFirstIssueAchievement, TimeTrackerAchievement].map do |klass|
-      klass.create!(user: @actor)
+    awards = %w[FirstLoveAchievement CreateFirstIssueAchievement TimeTrackerAchievement].map do |type|
+      Achievement.create!(type: type, user: @actor)
     end
     service = PervokaAchievement::NotificationClaims
     batches = parallel { service.claim(User.find(@actor.id)) }

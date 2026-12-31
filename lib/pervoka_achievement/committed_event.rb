@@ -4,23 +4,11 @@ module PervokaAchievement
   # committed savepoints to their parent and discard rolled-back savepoints.
   # This avoids losing facts from multiple saves or different actors sharing
   # one outer transaction. No persistent event table is required.
-  class CommittedEvent
+  class CommittedEvent < TransactionParticipant
     def initialize(name, facts)
+      super()
       @name = name
       @facts = facts.freeze
-    end
-
-    def trigger_transactional_callbacks?
-      true
-    end
-
-    def before_committed!; end
-
-    def committed!(should_run_callbacks: true)
-      return unless should_run_callbacks
-      return if publish || RuleCatalog::EVENTS.key?(@name)
-
-      PluginEvents.report('event_failed', @name, 'enqueue_failed')
     end
 
     # Returns whether the job was accepted by the queue. Never raises.
@@ -40,6 +28,12 @@ module PervokaAchievement
       User.current = request_actor if request_actor && User.current != request_actor
     end
 
-    def rolledback!(**_options); end
+    private
+
+    def run
+      return if publish || RuleCatalog::EVENTS.key?(@name)
+
+      PluginEvents.report('event_failed', @name, 'enqueue_failed')
+    end
   end
 end

@@ -4,7 +4,7 @@ RSpec.describe PervokaAchievement::Patches::MailerPatch, type: :model do
   fixtures :users, :email_addresses
 
   let(:user) { User.find(2) }
-  let(:achievement) { FirstLoveAchievement.create(user: user) }
+  let(:achievement) { Achievement.create(type: 'FirstLoveAchievement', user: user) }
 
   before { ActionMailer::Base.deliveries.clear }
 
@@ -28,7 +28,7 @@ RSpec.describe PervokaAchievement::Patches::MailerPatch, type: :model do
       expect(mail.subject).to be_present
     end
 
-    it 'resolves a scalar ID without relying on the historic STI class in the job arguments' do
+    it 'resolves a scalar ID without a record in the job arguments' do
       expect(Mailer.achievement_unlocked(user, achievement.id).subject).to eq(Mailer.achievement_unlocked(user, achievement).subject)
       expect(ActiveJob::Arguments.serialize([user, achievement.id]).last).to eq(achievement.id)
     end
@@ -41,12 +41,12 @@ RSpec.describe PervokaAchievement::Patches::MailerPatch, type: :model do
   end
 
   describe 'Achievement after_create callback' do
-    it 'enqueues the actual mail job with a scalar award ID and keeps legacy mail arguments readable' do
+    it 'enqueues the actual mail job with a scalar award ID and still accepts a record' do
       job_class = Mailer.delivery_job
       previous = job_class.queue_adapter
       adapter = ActiveJob::QueueAdapters::TestAdapter.new
       job_class.queue_adapter = adapter
-      record = CloseProjectAchievement.create!(user: user)
+      record = Achievement.create!(type: 'CloseProjectAchievement', user: user)
       job = adapter.enqueued_jobs.find { |entry| entry[:args][1] == 'achievement_unlocked' }
       expect(job).to be_present
       expect(job[:args].to_json).not_to include('CloseProjectAchievement')
@@ -62,7 +62,7 @@ RSpec.describe PervokaAchievement::Patches::MailerPatch, type: :model do
       mail_double = double(deliver_later: nil)
       allow(Mailer).to receive(:achievement_unlocked).and_return(mail_double)
 
-      CloseProjectAchievement.create(user: user)
+      Achievement.create(type: 'CloseProjectAchievement', user: user)
 
       expect(Mailer).to have_received(:achievement_unlocked).with(user, kind_of(Integer))
     end

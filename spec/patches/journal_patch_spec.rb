@@ -8,13 +8,6 @@ RSpec.describe PervokaAchievement::Patches::JournalPatch, type: :model do
   let(:user) { User.find(2) }
   let(:issue) { Issue.find(1) }
 
-  describe '#check_achievement' do
-    it 'is defined on Journal' do
-      journal = Journal.new(journalized: issue, user: user)
-      expect(journal).to respond_to(:check_achievement)
-    end
-  end
-
   describe 'committed journal events' do
     it 'publishes facts without storing comment text in the job payload' do
       expect(PervokaAchievement::DomainEventJob).to receive(:perform_later)

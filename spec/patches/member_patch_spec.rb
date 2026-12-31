@@ -8,12 +8,6 @@ RSpec.describe PervokaAchievement::Patches::MemberPatch, type: :model do
     allow(PervokaAchievement::DomainEventJob).to receive(:perform_later) { |name, facts| events << [name, facts] }
   end
 
-  it 'retains the explicit check' do
-    member = Member.new
-    expect(TeamPlayerAchievement).to receive(:check_conditions_for).with(member)
-    member.check_achievement
-  end
-
   it 'captures active membership eligibility for the principal before a later removal' do
     actor = User.find(1)
     User.current = actor
@@ -31,7 +25,7 @@ RSpec.describe PervokaAchievement::Patches::MemberPatch, type: :model do
     recorded.each { |name, facts| PervokaAchievement::DomainEventJob.perform_now(name, facts) }
     PervokaAchievement::DomainEventJob.perform_now(*recorded.last)
     expect(participant.achievements.where(type: 'TeamPlayerAchievement').count).to eq(1)
-    expect(actor.awarded?(TeamPlayerAchievement)).to be(false)
+    expect(actor.awarded?('TeamPlayerAchievement')).to be(false)
   ensure
     User.current = nil
   end

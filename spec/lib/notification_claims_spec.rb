@@ -9,9 +9,9 @@ RSpec.describe PervokaAchievement::NotificationClaims do
   before { allow(Mailer).to receive(:achievement_unlocked).and_return(double(deliver_later: nil)) }
 
   it 'keeps historical notified_at and retries any winning response that never reached the browser' do
-    old = FirstLoveAchievement.create!(user: actor, notified_at: now - 1.day)
-    pending = CreateFirstIssueAchievement.create!(user: actor)
-    other_award = FirstLoveAchievement.create!(user: other)
+    old = Achievement.create!(type: 'FirstLoveAchievement', user: actor, notified_at: now - 1.day)
+    pending = Achievement.create!(type: 'CreateFirstIssueAchievement', user: actor)
+    other_award = Achievement.create!(type: 'FirstLoveAchievement', user: other)
     lost = described_class.claim(actor, now: now)
     expect(lost[:notifications].map { |entry| entry[:id] }).to eq([pending.id])
     expect(pending.reload.notified_at).to be_nil
@@ -31,8 +31,8 @@ RSpec.describe PervokaAchievement::NotificationClaims do
   end
 
   it 'bounds each batch and preserves later queued notifications' do
-    [FirstLoveAchievement, CreateFirstIssueAchievement, ResolveFirstIssueAchievement, TimeTrackerAchievement].each do |klass|
-      klass.create!(user: actor)
+    %w[FirstLoveAchievement CreateFirstIssueAchievement ResolveFirstIssueAchievement TimeTrackerAchievement].each do |type|
+      Achievement.create!(type: type, user: actor)
     end
     first = described_class.claim(actor, now: now)
     expect(first[:notifications].size).to eq(described_class::BATCH_SIZE)
