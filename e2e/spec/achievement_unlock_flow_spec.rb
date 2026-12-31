@@ -44,6 +44,9 @@ RSpec.describe 'Achievement Unlock Flow' do
 
     find('input[type="submit"][name="commit"]').click
 
+    # Wait for the address first. Reading the text while the browser still
+    # replaces the page can fail with an error that Capybara does not retry.
+    expect(page).to have_current_path(%r{\A/projects/#{PROJECT_ID}})
     expect(page).to have_content(PROJECT_NAME)
     take_screenshot('02_project_created')
     puts "    Project created: #{PROJECT_NAME}"
@@ -56,6 +59,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     find('input[type="submit"][name="commit"]').click
 
     # Redirected to issue show page; the committed event runs in ActiveJob
+    expect(page).to have_current_path(%r{\A/issues/\d+})
     expect(page).to have_content('My very first issue')
     issue_path = page.current_path
     take_screenshot('03_issue_created')
@@ -349,6 +353,7 @@ RSpec.describe 'Achievement Unlock Flow' do
     visit "#{issue_path}/edit"
     fill_in 'issue_notes', with: 'One synthetic first comment'
     within('#issue-form') { click_button 'Submit' }
+    expect(page).to have_current_path(issue_path, ignore_query: true)
     expect(page).to have_content('One synthetic first comment')
 
     # A new request is necessary because the award runs in ActiveJob.
@@ -621,6 +626,7 @@ RSpec.describe 'Achievement Unlock Flow' do
       visit "#{issue_path}/edit"
       fill_in 'issue_notes', with: notes
       within('#issue-form') { click_button 'Submit' }
+      expect(page).to have_current_path(issue_path, ignore_query: true)
       expect(page).to have_content(notes)
     end
     progress = lambda do |expected|
