@@ -195,6 +195,57 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     expect(Achievement.where(id: ids, notified_at: nil)).to be_empty
   end
 
+  it 'saves the first visibility setting from several tabs at the same time' do
+    results = parallel { |index| AchievementUserSetting.update_visibility!(User.find(@actor.id), index.even?) }
+    expect(results).to all(be(true))
+    expect(AchievementUserSetting.where(user_id: @actor.id).count).to eq(1)
+  ensure
+    AchievementUserSetting.where(user_id: @actor.id).delete_all
+  end
+
+  it 'counts a custom rule once for each event and never after it was disabled' do
+    @rule = CustomAchievementRule.create!(title: 'Parallel fixture', description: 'Test', enabled: true,
+      event_name: 'wiki.updated', condition_json: '{"always":true}', target_count: 1000)
+    others = Array.new(3) do
+      User.create!(login: "pervoka-peer-#{SecureRandom.hex(8)}", firstname: 'Synthetic', lastname: 'Peer',
+                   mail: "#{SecureRandom.hex(8)}@example.test", status: User::STATUS_ACTIVE)
+    end
+    actors = [@actor] + others
+    packets = actors.map do |actor|
+      Array.new(10) do
+        { 'actor_id' => actor.id, 'subject_id' => 1, 'occurred_at' => Time.current.utc.iso8601(6),
+          'schema_version' => 5, 'event_id' => SecureRandom.uuid }
+      end
+    end
+    deliver = ->(packet) { PervokaAchievement::DomainEventJob.perform_now('wiki.updated', packet) }
+    # Four different users at once, and every event is delivered twice.
+    parallel { |index| (packets[index] + packets[index]).each(&deliver) }
+    counts = -> { CustomAchievementReceipt.where(custom_achievement_rule_id: @rule.id).group(:user_id).count }
+    expect(counts.call).to eq(actors.to_h { |actor| [actor.id, 10] })
+
+    after_disabling = nil
+    parallel do |index|
+      if index == 3
+        rule = CustomAchievementRule.find(@rule.id)
+        rule.with_lock { rule.update!(enabled: false) }
+        after_disabling = counts.call
+      else
+        10.times { deliver.call(packets[index].first.merge('event_id' => SecureRandom.uuid)) }
+      end
+    end
+    expect(counts.call).to eq(after_disabling)
+    earlier = packets.first.first.merge('event_id' => SecureRandom.uuid)
+    CustomAchievementRule.find(@rule.id).update!(enabled: true)
+    deliver.call(earlier)
+    expect(counts.call).to eq(after_disabling)
+  ensure
+    CustomAchievementReceipt.where(custom_achievement_rule_id: @rule.id).delete_all if @rule
+    others&.each do |other|
+      Achievement.where(user_id: other.id).delete_all
+      other.destroy!
+    end
+  end
+
   it 'allows at most one successful first observation across independent connections' do
     results = parallel do
       User.transaction do

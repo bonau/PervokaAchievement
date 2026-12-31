@@ -4,12 +4,13 @@
   <% if can_view %>
     <% achievements = target_user.achievements.includes(:custom_achievement_rule).order(created_at: :desc) %>
     <% if achievements.any? %>
+      <% settings_cache = AchievementSetting.all.index_by(&:achievement_type) %>
       <div class="box achievement_profile_box">
         <h3><%= l(:"achievement.list_caption") %> (<%= achievements.size %>)</h3>
         <ul class="achievement_profile_list">
           <% achievements.each do |achievement| %>
             <li class="achievement_profile_item">
-              <strong><%= Achievement.text_for(achievement, :title) %></strong>
+              <strong><%= Achievement.text_for(achievement, :title, settings_cache) %></strong>
               <span class="achievement_profile_date"><%= format_time(achievement.created_at) %></span>
             </li>
           <% end %>

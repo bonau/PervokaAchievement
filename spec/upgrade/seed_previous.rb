@@ -2,7 +2,7 @@
 abort 'Unexpected previous version' unless Redmine::Plugin.find(:pervoka_achievement).version.to_s == ENV.fetch('PERVOKA_FROM')
 ActiveJob::Base.queue_adapter = :inline
 actor = User.find_by!(login: 'admin')
-v2 = ENV.fetch('PERVOKA_FROM') == '2.0.0'
+v2 = ENV.fetch('PERVOKA_FROM').start_with?('2.')
 if v2
   award = Achievement.create!(type: 'ResolveFirstIssueAchievement', user: actor, notified_at: Time.current)
   pending = Achievement.create!(type: 'TimeTrackerAchievement', user: actor)

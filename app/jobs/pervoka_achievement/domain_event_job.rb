@@ -8,7 +8,8 @@ module PervokaAchievement
     retry_on(*TransientErrors::CLASSES, wait: 5.seconds, attempts: 5)
 
     def perform(event_name, facts)
-      return unless facts.is_a?(Hash) && facts['actor_id']
+      # A damaged packet must not select a user: a query also accepts an array.
+      return unless facts.is_a?(Hash) && facts['actor_id'].is_a?(Integer)
 
       core = RuleCatalog::EVENTS.key?(event_name)
       # A plugin event is validated again here: the queue is another process,

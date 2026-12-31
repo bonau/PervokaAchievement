@@ -20,7 +20,7 @@
         <tr class="<%= cycle('odd', 'even') %> <%= 'leaderboard_current_user' if entry[:user] == User.current %>">
           <td class="rank"><%= index + 1 %></td>
           <td>
-            <% if entry[:user] == User.current || User.current.admin? || AchievementUserSetting.public_profile?(entry[:user]) %>
+            <% if entry[:user] == User.current || User.current.admin? || @public_profile_ids.include?(entry[:user].id) %>
               <%= link_to entry[:user].name, user_achievements_path(entry[:user].id) %>
             <% else %>
               <%= entry[:user].name %>

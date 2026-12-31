@@ -5,7 +5,9 @@ class AchievementProgress < ActiveRecord::Base
   validates :user_id, uniqueness: { scope: :achievement_type }
 
   def self.for(user, definition)
-    find_or_initialize_by(user_id: user.id, achievement_type: definition.name)
+    identity = { user_id: user.id, achievement_type: definition.name }
+    # Exact also on MySQL, where a query ignores letter case.
+    where(identity).find { |progress| progress.achievement_type == definition.name } || new(identity)
   end
 
   def target_count

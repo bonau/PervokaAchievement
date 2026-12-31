@@ -1,4 +1,4 @@
-abort 'Not v2.0.1' unless Redmine::Plugin.find(:pervoka_achievement).version.to_s == '2.0.1'
+abort 'Not v2.0.2' unless Redmine::Plugin.find(:pervoka_achievement).version.to_s == '2.0.2'
 state = JSON.parse(ENV.fetch('PERVOKA_STATE'))
 ActiveJob::Base.queue_adapter = :inline
 actor = User.find_by!(login: 'admin')

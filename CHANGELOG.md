@@ -2,6 +2,15 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [2.0.2]
+
+- `Api.emit` returns `false` for a broken or incompatible event name instead of raising an exception into the save of the caller. Damaged job packets are ignored.
+- MySQL: progress and receipts of a type that differs only in letter case are never counted or changed. The event is reported as `identity_conflict`.
+- `User#awarded?` is `false` for a custom rule that is not saved.
+- Saving the first profile visibility setting from two tabs at once no longer fails.
+- The leaderboard and the achievement pages read each kind of setting once instead of once for each row. The leaderboard keeps the same order for equal scores. REST output is unchanged.
+- New: [known limits](docs/KNOWN_LIMITS.md).
+
 ## [2.0.1]
 
 > **Important upgrade warning (v2.0.1):** Production Redmine installations still using the former example application secret will refuse to start. Before upgrading, back up the database and configuration, generate a unique secret with `openssl rand -hex 64`, and replace the effective application secret in your private configuration (for Docker Compose, `REDMINE_SECRET_KEY_BASE` in the existing `.env`). Do not overwrite the database password or regenerate the entire environment file. Deploy the same new secret to every web and worker process. All users must sign in again after rotation; review Redmine's guidance for any data protected by the old key. See the [upgrade instructions](https://github.com/bonau/PervokaAchievement/blob/v2.0.1/README.md#docker).

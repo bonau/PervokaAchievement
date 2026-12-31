@@ -122,6 +122,21 @@ RSpec.describe PervokaAchievement::PluginEvents do
                           (['invalid_dedup_key'] * 4) + ['payload_too_large'])
   end
 
+  it 'returns false for a broken event name or fact key and leaves the transaction of the caller usable' do
+    broken = ["sample_plugin.\xFF.x", "sample_plugin.\xFF.x".b, event.encode('UTF-16LE'),
+              event.dup.force_encoding('UTF-7'), event.dup.force_encoding('ISO-2022-JP'), nil, [event], 'a' * 5000]
+    results = Achievement.transaction do
+      names = broken.map { |name| api.emit(name, user: user, subject_id: 1, facts: facts) }
+      keys = ["\xFF", 'note'.encode('UTF-16LE')].map { |key| emit(facts.except('note').merge(key => 'x')) }
+      user.update!(firstname: 'Saved')
+      names + keys
+    end
+    expect(results).to eq([false] * 10)
+    expect(user.reload.firstname).to eq('Saved')
+    expect(reasons).to eq((['unknown_event'] * 8) + (['invalid_schema'] * 2))
+    expect(reports.first(8).map { |_, payload| payload[:event_name] }.uniq).to eq(['(invalid)'])
+  end
+
   it 'never puts facts, the deduplication key or an error text in a report' do
     allow(Rails.logger).to receive(:error)
     define(:broken)
@@ -210,12 +225,22 @@ RSpec.describe PervokaAchievement::PluginEvents do
       expect(user.achievements.where(type: 'sample_plugin:approved').count).to eq(1)
     end
 
+    it 'selects no user for a core packet whose actor is not one ID' do
+      define(:approved, event: 'issue.closed')
+      others = [[user.id], [1, user.id], user.id.to_s, "#{user.id}abc", user.id + 0.5, true, { 'id' => user.id }, nil]
+      others.each { |actor| job.perform_now('issue.closed', packet.merge('actor_id' => actor)) }
+      expect(Achievement.where(type: 'sample_plugin:approved')).to be_empty
+      job.perform_now('issue.closed', packet)
+      expect(Achievement.where(type: 'sample_plugin:approved').pluck(:user_id)).to eq([user.id])
+    end
+
     it 'validates a plugin packet again in the worker' do
       define(:approved)
       damaged = [facts.except('note'), facts.merge('x' => 1)]
       damaged += [{ 'event_id' => 'x' }, { 'occurred_at' => nil }, { 'subject_id' => 'x' }, { 'actor_id' => user.id.to_s },
                   { 'plugin_definitions' => nil }, { 'plugin_definitions' => 'sample_plugin:approved' },
                   { 'plugin_definitions' => ['sample_plugin:approved', 'Other'] },
+                  { 'plugin_definitions' => ["sample_plugin:\xFF"] }, { 'actor_id' => [user.id] },
                   { 'plugin_definitions' => ['sample_plugin:approved'] * 51 }].map { |change| facts.merge(change) }
       damaged.each { |values| job.perform_now(event, packet.merge(values)) }
       expect(reasons).to eq(['invalid_schema'] * damaged.size)
