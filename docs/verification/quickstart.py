@@ -37,7 +37,8 @@ with sync_playwright() as playwright:
     page.locator("#new_password").fill(admin_password)
     page.locator("#new_password_confirmation").fill(admin_password)
     page.locator('input[type="submit"]').click()
-    expect(page.get_by_role("link", name="Sign out")).to_be_visible()
+    expect(page.get_by_text("Password was successfully updated.", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="Administration", exact=True)).to_be_visible()
 
     go("/roles")
     page.get_by_role("link", name="Developer", exact=True).click()
@@ -74,12 +75,13 @@ with sync_playwright() as playwright:
     modal.locator("#member-add-submit").click()
     expect(page.locator("table.members td.roles")).to_contain_text("Developer")
 
-    go("/logout")
-    # Follow the same sign-out UI if this host uses a confirmation page.
-    if page.get_by_role("button", name="Sign out").count():
-        page.get_by_role("button", name="Sign out").click()
+    # A separate browser context ensures the ordinary user has no admin session.
+    page.close()
+    page = browser.new_page(viewport={"width": 1280, "height": 1024})
+    page.set_default_timeout(25000)
     login("demo_developer", member_password)
-    expect(page.get_by_role("link", name="Achievements", exact=True).first).to_be_visible()
+    expect(page.locator('a[href="/achievements"]').first).to_be_attached()
+    expect(page.get_by_role("link", name="Administration", exact=True)).to_have_count(0)
     go("/projects/product-launch/issues/new")
     page.locator("#issue_subject").fill("Design the first product milestone")
     page.locator('input[type="submit"][name="commit"]').click()

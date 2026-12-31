@@ -1,4 +1,4 @@
-# Custom achievements (v1.2+)
+# Custom achievements (v2.0.2)
 
 Open **Administration → Achievement Settings → Custom achievements → New custom achievement**.
 Create a draft, choose the event and use the nested condition editor. Set title, description,
@@ -78,14 +78,11 @@ the administration page displays the affected events and counts. Disable excess 
 - No condition creates a Ruby class. Since v2.0 the rule engine is the only way to award; see the
   [migration guide](V2_MIGRATION.md) for plugins that used the 1.x interface.
 
-Back up the database and apply the ordinary plugin migration before deploying v1.2 or later. Stop
-and drain workers during a coordinated upgrade. Do not downgrade by dropping the new tables
-if custom rules or awards are in use; that is data loss. Disabling a rule hides future
-locked entries while leaving previously unlocked history visible.
+Use the [canonical upgrade guide](../README.md#upgrading-safely). Do not downgrade by dropping tables containing custom rules or awards; that is data loss. Disabling a rule hides future locked entries while leaving previously unlocked history visible.
 
-## Built-in achievements
+## Built-in achievements and historical packet compatibility
 
-v1.3 ships a versioned, code-owned [JSON seed manifest](../config/builtin_achievement_rules.json)
+The plugin ships a versioned, code-owned [JSON seed manifest](../config/builtin_achievement_rules.json)
 for all 21 built-ins, evaluated by the same RuleExpression interpreter. The seed IDs map
 explicitly and one-to-one to the types stored since v1.0 (and the same setting/progress keys); no
 duplicated custom-rule row or numeric ID is allocated. Existing REST types, names, history
@@ -104,7 +101,7 @@ missing milestone once. v1.4 retains schema 4.
 
 See [Built-in achievements](BUILTIN_RULES.md) for the mapping and supported packet versions.
 
-### Schema 5 (v1.6)
+### Current schema 5 (introduced in v1.6)
 
 The source transaction reads retained issue/journal history and captures a candidate, without
 writing a first-occurrence marker. After commit, the worker serializes observations using the

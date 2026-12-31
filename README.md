@@ -10,7 +10,24 @@
 
 ## See it in action
 
-<!-- gallery: real screenshots from disposable test instances; added after validation -->
+![Achievement cards with unlocked awards, 55 total points, difficulty tiers and tags](docs/screenshots/achievement-dashboard.png)
+
+**Make progress visible.** Built-in and custom achievements show the conditions, point values and progress toward the next award.
+
+![Achievement cards with a custom rule at one of two qualifying events](docs/screenshots/rule-progress.png)
+
+**Celebrate together.** A live unlock notification appears on the leaderboard, without leaving the page.
+
+![Leaderboard showing ranked scores and an in-page achievement notification](docs/screenshots/leaderboard-toast.png)
+
+<details>
+<summary>See the visual custom-rule editor</summary>
+
+![Custom achievement editor with two conditions and a two-event target](docs/screenshots/rule-editor.png)
+
+</details>
+
+Screenshots are unmodified Chrome captures from the [v2.0.2 browser acceptance run](https://github.com/bonau/PervokaAchievement/actions/runs/52929670111), using isolated Redmine 6.1 and synthetic users/projects. The tested source tree is identical to v2.0.2.
 
 - 21 built-in achievements in five categories, with bronze, silver and gold tiers.
 - Progress bars, configurable points, a leaderboard and opt-in public profiles.
@@ -73,7 +90,7 @@ Fresh default roles were created *after* the plugin migration. Do not assume ord
 1. As administrator, go to **Administration → Roles and permissions → Developer** (or the intended role).
 2. Enable **View achievements** in the Achievements permission group and save. Repeat for other intended roles. Grant Non member only if you intend logged-in non-members to have access; anonymous users cannot use it.
 3. Create a non-admin user in **Administration → Users**. Create a project with issue tracking enabled, select at least one tracker, and add that user as a member with the Developer role.
-4. Sign out, sign in as the ordinary user, and create their first issue. Open **Achievements** in the account menu. Allow background processing a moment, then reload if necessary: **Hello World** should appear once. Open **Leaderboard** to see the user's score.
+4. Sign out, sign in as the ordinary user, and create their first issue. Open **Achievements** in the account menu (on Redmine 7, open the user avatar menu), or go to [http://localhost:3000/achievements](http://localhost:3000/achievements). Allow background processing a moment, then reload if necessary: **Hello World** should appear once. Open **Leaderboard** to see the user's score.
 
 Visit **Administration → Achievement Settings** to adjust points, titles and enabled achievements, or create a custom rule. See the [administration guide](docs/ADMINISTRATION.md) for privacy, notification and role policies, and [custom rules](docs/CUSTOM_RULES.md) for examples.
 
