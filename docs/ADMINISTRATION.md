@@ -8,11 +8,11 @@ PervokaAchievement adds one permission that can be assigned to roles:
 
 - **View achievements** (`view_achievements`) — allows users to see the achievement list, their profile, the leaderboard, and the profile hook on user pages.
 
-Go to **Administration > Roles and permissions** and check **View achievements** for each role that should have access. The v1.3.1 migration preserves access for existing logged-in roles; admins can revoke it. For fresh installations, assign permission after loading default role data.
+Go to **Administration > Roles and permissions** and check **View achievements** for each role that should have access. The v1.3.1 migration preserves access for existing logged-in roles; admins can revoke it. For fresh installations, assign permission after loading default role data. Follow the [README walkthrough](../README.md#3-first-sign-in-and-role-permissions).
 
 ## Admin Panel
 
-Navigate to **Administration > Achievements** (`/admin/achievements`) to manage all registered achievements.
+Navigate to **Administration > Achievement Settings** (`/admin/achievements`) to manage all registered achievements.
 
 ### Enable / Disable Achievements
 
@@ -32,17 +32,21 @@ HTML tags are automatically stripped from custom text for security.
 
 Click **Save** at the bottom of the page. All changes are applied at once.
 
+## Custom achievements
+
+From **Administration → Achievement Settings → Custom achievements** (`/admin/custom_achievements`), create a draft, choose the event, condition and required count, configure title, points and tier, then enable when ready. See the [custom rules guide](CUSTOM_RULES.md) for examples. Enabled rules seal their condition and target; create a new rule to change those fields.
+
 ## Achievement Categories
 
 Achievements are organized into five categories:
 
 | Category | Description |
 |----------|-------------|
-| Issue    | Creating, resolving, and working with issues |
+| Issue    | Creating, resolving, working with issues and time tracking |
 | Project  | Closing or reopening projects |
 | Wiki     | Editing wiki pages |
 | Social   | Comments, attachments, team membership |
-| General  | Time tracking, file uploads, other actions |
+| General  | Non-image file uploads and other actions |
 
 ## Achievement Tiers
 

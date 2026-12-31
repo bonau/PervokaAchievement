@@ -9,8 +9,7 @@
    ordinary-text contrast target (default theme at both viewport widths).
    The browser also checks unlock dates remain visible within the text column,
    card contents fit, and the dashboard has no horizontal page overflow. This
-   is a scoped regression check, not a full accessibility audit. Built-in
-   fixtures do not currently render progress-based achievements.
+   is a scoped regression check, not a full accessibility audit. The browser suite also exercises custom-rule progress.
    A failed or skipped run is not approval.
 2. After a stable GitHub Release is published, check CodeQL for the exact tag and
    review the dependency advisories and changed authorization, data access and
@@ -32,7 +31,7 @@ a persistent Active Job adapter with an active worker for restart protection
 of jobs that have successfully entered the queue (see
 [Rails Active Job](https://guides.rubyonrails.org/v7.2/active_job_basics.html#backends)).
 An enqueue failure after the comment commits is logged, and the comment remains
-saved. There is no event outbox or automatic replay for that gap in v1.1.
+saved. There is no event outbox or automatic replay for that gap. See [known limits](KNOWN_LIMITS.md).
 
 For local browser testing, use the isolated setup in [E2E_TESTING.md](E2E_TESTING.md).
 Never connect the acceptance environment to a production database or mail service.

@@ -1,161 +1,180 @@
-PervokaAchievement
-==================
+# PervokaAchievement
 
 [![CI](https://github.com/bonau/PervokaAchievement/workflows/CI/badge.svg)](https://github.com/bonau/PervokaAchievement/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/bonau/PervokaAchievement/workflows/CodeQL%20Analysis/badge.svg)](https://github.com/bonau/PervokaAchievement/actions/workflows/codeql.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/bonau/PervokaAchievement)](https://github.com/bonau/PervokaAchievement/releases/latest)
 
-An extensible achievement system for Redmine. Users earn achievements for completing specific actions and receive notifications when they unlock new ones.
+**Make everyday work in Redmine rewarding.** Turn issue tracking, wiki contributions, project work and collaboration into achievements, points and progress. Built-in and custom achievements share an asynchronous, event-driven rules engine.
 
-## Features
+[Download v2.0.2](https://github.com/bonau/PervokaAchievement/releases/tag/v2.0.2) · [Docker quickstart](#docker) · [Existing Redmine installation](#existing-redmine-installation) · [Administrator guide](docs/ADMINISTRATION.md)
 
-- **21 built-in achievements** across 5 categories (Issues, Projects, Wiki, Social, General), evaluated by the same [JSON rule engine](docs/BUILTIN_RULES.md) as custom achievements
-- **Achievement tiers** (Bronze, Silver, Gold) based on difficulty
-- **Progress tracking** for multi-stage achievements with progress bars
-- **Points & leaderboard** with admin-configurable custom point values
-- **Admin panel** to enable/disable achievements and customize text
-- **In-app toast notifications** when achievements are unlocked
-- **Email notifications** on achievement unlock
-- **REST API** (JSON) for achievements, profiles, and leaderboard
-- **Plugin API** for other Redmine plugins to register and award achievements
-- **Event hooks** for reacting to achievement unlocks
-- **User profile integration** via Redmine view hooks
-- **Public achievement profiles** (opt-in per user)
-- **i18n** support (English, Traditional Chinese, Simplified Chinese, Japanese)
-- **Docker** support for easy deployment
-- **300+ RSpec tests** with CI/CD via GitHub Actions
+## See it in action
 
-## Compatibility
+![Achievement dashboard showing six unlocked badges and their total of 85 points](docs/screenshots/achievement-dashboard.png)
 
-| Redmine | Rails | Ruby |
-|---------|-------|------|
-| 5.1     | 6.x   | 3.1, 3.2 |
-| 6.1     | 7.2   | 3.2, 3.3, 3.4 |
+<details>
+<summary>Explore progress, the leaderboard and custom-rule editor</summary>
 
-## Installation
+**Track milestones.** Multi-stage custom rules and plugin achievements show progress toward their target.
 
-Copy the plugin to your Redmine plugins directory:
+![Progress toward a custom achievement](docs/screenshots/rule-progress.png)
 
-```bash
-cd /path/to/redmine/plugins
-git clone https://github.com/bonau/PervokaAchievement.git pervoka_achievement
-```
+**Celebrate together.** Unlock notifications appear on the leaderboard without interrupting work.
 
-Run the plugin migrations:
+![Team leaderboard with live achievement notification](docs/screenshots/leaderboard-toast.png)
 
-```bash
-cd /path/to/redmine
-bundle exec rake redmine:plugins:migrate NAME=pervoka_achievement RAILS_ENV=production
-```
+**Design your own achievements.** Build conditions and choose a target and points without writing Ruby.
 
-Restart Redmine and you're done.
+![Editable custom-rule draft](docs/screenshots/rule-editor.png)
+
+</details>
+
+Screenshots use synthetic demo data in a real Redmine installation.
+
+- 21 built-in achievements in five categories, with bronze, silver and gold tiers.
+- Progress tracking, customizable points, a leaderboard and opt-in public profiles.
+- In-page unlock notifications and queued email notifications.
+- Visual custom-rule editor and event/definition API for trusted plugins.
+- English, Traditional Chinese, Simplified Chinese and Japanese localization.
 
 ## Docker
 
-The Compose quickstart is intended for local use. Create unique values once
-in a private local environment file (do not commit it). For a **new**
-installation only:
+This is the canonical installation and deployment guide for **v2.0.2**. Start here for a new local installation. The released image includes Redmine and PervokaAchievement; you do not need to build the plugin or clone the development branch.
+
+Prerequisites: Docker Engine or Docker Desktop, Docker Compose v2, a POSIX shell, curl and OpenSSL. The published Docker image runs Redmine 7.0 with the plugin already installed. Set up locally first.
+
+### 1. Start with an empty directory
+
+Run the following in a **new empty directory**, not an existing installation. The Compose file is taken from the stable tag and the override selects the matching published image and English UI for this walkthrough.
+
+<!-- quickstart:setup -->
+```bash
+mkdir pervoka-demo
+cd pervoka-demo
+curl -fL https://raw.githubusercontent.com/bonau/PervokaAchievement/v2.0.2/docker-compose.yml -o docker-compose.yml
+cat > compose.release.yml <<'YAML'
+services:
+  redmine:
+    image: ghcr.io/bonau/pervokaachievement:2.0.2
+    platform: linux/amd64
+    environment:
+      REDMINE_LANG: en
+YAML
+umask 077
+(set -C; printf 'COMPOSE_PATH_SEPARATOR=:\nCOMPOSE_FILE=docker-compose.yml:compose.release.yml\nPERVOKA_DB_PASSWORD=%s\nREDMINE_SECRET_KEY_BASE=%s\n' \
+  "$(openssl rand -hex 32)" "$(openssl rand -hex 64)" > .env)
+docker compose pull
+docker compose up -d --no-build --wait --wait-timeout 300
+```
+<!-- /quickstart:setup -->
+
+The database, uploaded files and themes are persisted in named volumes. Compose reads the two configuration files from your private `.env`; subsequent commands can use plain `docker compose`. Keep your `.env` private. Redmine listens only on loopback by default; the database is not exposed.
+
+<details>
+<summary>Windows, Apple Silicon, or port 3000 already in use?</summary>
+
+- Windows: use a WSL 2 Linux shell with Docker Desktop's WSL integration and Linux containers. Run the same steps above in WSL.
+- Apple Silicon: use Docker Desktop with Linux/amd64 emulation available. The override selects amd64 (no native ARM release image); performance may be lower.
+- If port 3000 is occupied, edit the `redmine` service in `compose.release.yml` **before starting**, adding the following (Compose 2.24.4 or newer):
+
+  ```yaml
+      ports: !override
+        - "127.0.0.1:8080:3000"
+  ```
+
+  Keep the loopback address, and open http://localhost:8080 instead. If you already started the container, run `docker compose up -d --no-build` to apply the override. Fixed container names in the release Compose file mean separate instances also need unique names and volumes.
+
+</details>
+
+### 2. Load Redmine's default data
+
+Load Redmine's default trackers, statuses, priorities and roles **once on the new database**. The container has already run the plugin migrations.
+
+<!-- quickstart:defaults -->
+```bash
+docker compose exec -T redmine sh -c \
+  'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; REDMINE_LANG=en bundle exec rake redmine:load_default_data RAILS_ENV=production'
+```
+<!-- /quickstart:defaults -->
+
+The command reuses your configured Rails secret. To initialize in another supported locale, change REDMINE_LANG in the override and in the default-data command; [some translated tracker names affect built-in rules](docs/BUILTIN_RULES.md#tracker-names-and-locales).
+
+### 3. First sign-in and role permissions
+
+1. Open [http://localhost:3000](http://localhost:3000), sign in with the new Redmine database's initial `admin` / `admin` credentials, and choose a unique password when prompted.
+2. Go to **Administration → Roles and permissions → Developer** (or the role your team uses).
+3. Select **View achievements** in the Achievements permission group and save. Repeat for the roles you want to use achievements. Fresh default roles are loaded after plugin migrations, so this step gives them access.
+
+You're ready to use PervokaAchievement.
+
+### 4. Optional: try your first achievement
+
+As administrator, create a non-admin user and a project with issue tracking and at least one tracker enabled. Add the user to the project with the Developer role. Sign in as that user and create their first issue.
+
+On a visible page, a **Hello World** unlock notification should appear shortly after background processing succeeds. Open **Achievements** in the avatar/account menu (or [the achievements page](http://localhost:3000/achievements)) to see the award and points; refresh if the job is still processing. Visit **Leaderboard** to see the score.
+
+Administrators can fine-tune settings and create their own achievements. Explore [Administration](docs/ADMINISTRATION.md) and [Custom rules](docs/CUSTOM_RULES.md).
+
+### 5. Everyday container commands
+
+Run these in your installation directory. The `.env` file selects the published-image configuration.
+
+<!-- quickstart:operations -->
+```bash
+docker compose ps
+docker compose logs --tail=50 redmine
+docker compose exec -T redmine sh -c \
+  'export SECRET_KEY_BASE="$REDMINE_SECRET_KEY_BASE"; bundle exec rails runner "puts Redmine::Plugin.find(:pervoka_achievement).version"'
+```
+<!-- /quickstart:operations -->
+
+Stop or restart without deleting the persisted data:
+
+<!-- quickstart:restart -->
+```bash
+docker compose stop
+docker compose up -d --no-build --wait --wait-timeout 300
+```
+<!-- /quickstart:restart -->
+
+Never use `down --volumes` for ordinary maintenance or upgrades: it deletes the stored database and files.
+
+## Existing Redmine installation
+
+Compatibility CI covers Redmine 5.1 (Ruby 3.1/3.2) and 6.1 (Ruby 3.2/3.3/3.4), with PostgreSQL and the tested MySQL combination. The published image uses Redmine 7.0 and is verified by the browser quickstart above.
+
+Use a supported, backed-up existing Redmine and install the **tagged release archive**, not the current development checkout. Stop web and job workers before migration. From the Redmine root, with correct ownership and credentials:
 
 ```bash
-umask 077
-if [ ! -e .env ]; then
-  (set -C; printf 'PERVOKA_DB_PASSWORD=%s\nREDMINE_SECRET_KEY_BASE=%s\n' \
-    "$(openssl rand -hex 32)" "$(openssl rand -hex 64)" > .env)
-fi
-docker compose up -d --build
+# For an installation where the plugin is not already present:
+curl -fL https://github.com/bonau/PervokaAchievement/releases/download/v2.0.2/pervoka_achievement-v2.0.2.tar.gz -o /tmp/pervoka_achievement-v2.0.2.tar.gz
+tar -xzf /tmp/pervoka_achievement-v2.0.2.tar.gz -C plugins
+bundle exec rake redmine:plugins:migrate NAME=pervoka_achievement RAILS_ENV=production
 ```
 
-Visit `http://localhost:3000`. Complete Redmine's initial administrator
-password change before normal use. The default bind is loopback; for a
-deliberate remote deployment, set `REDMINE_BIND_ADDRESS` to an appropriate
-host address and configure a trusted HTTPS reverse proxy, access controls,
-and a firewall. Never expose the initial setup publicly.
+The plugin has no additional runtime gems, so there is no plugin-specific `bundle install`. Restart Redmine and workers using the Redmine service account and existing Rails secret. On existing databases, the permission migration grants `view_achievements` to existing non-anonymous roles; review and revoke it for roles that should not see achievements. On a fresh database, load default data first, then follow [step 3](#3-first-sign-in-and-role-permissions). Keep existing default data in place on upgrades.
 
-**Upgrading an existing installation:** do not run the new-install secret
-generation instructions over existing configuration. Back up your database,
-files and configuration; supply your existing database password and
-application secret before updating, **except if it is the former example value**.
-Starting in v2.0.1, Redmine production boot rejects that value, regardless of
-whether it comes from the environment or Redmine configuration. Before the
-upgrade, generate a unique value with `openssl rand -hex 64`, then replace only
-the application secret in your private configuration (for Compose, the
-`REDMINE_SECRET_KEY_BASE` entry in the existing `.env`). Deploy the same new
-secret to all web and worker processes; all users must sign in again.
-Do not change the database password as part of this rotation.
+## Upgrading safely
 
-PostgreSQL initializes its database
-password only for a new data directory; changing the environment variable
-alone does not rotate an existing role password. If you need to rotate it,
-coordinate the change to the actual database role with Redmine's new
-credential during maintenance. Plan application-secret rotation separately:
-it invalidates existing sessions and may affect data protected with the old
-key. Review the Redmine version's guidance and retain a recovery backup.
-Do not delete volumes to perform an upgrade. The new default loopback bind
-may require explicit configuration if you previously used remote access.
+- **Before any 2.x upgrade from 1.x:** [read the v2 migration guide](docs/V2_MIGRATION.md). Unmigrated plugins that register or subclass the old achievement classes prevent boot. Drain old mail jobs and stop web and workers together as directed.
+- **Before upgrading from a version earlier than 2.0.1:** [read the mandatory application-secret warning](https://github.com/bonau/PervokaAchievement/releases/tag/v2.0.1). Replace the former example secret with a unique `openssl rand -hex 64` value before boot; all users must sign in again. Keep the new secret consistent across web and workers, and review protected-data recovery with your Redmine version. Do **not** rotate the database password at the same time.
+- Back up the database, uploaded files and private configuration, and test restoration. Preserve existing volume names and Compose project name. Keep the existing database password and valid application secret. Changing PostgreSQL's environment variable does not rotate a role in an existing data directory.
+- For a Compose upgrade, review the target release's configuration changes, update the pinned image tag in the override, pull and start with the same Compose files and volumes. Test in a disposable copy first. Do not overwrite an existing `.env`, load default data again, or delete volumes.
+- The documented Docker setup is loopback-only. For remote access, deliberately configure a trusted HTTPS reverse proxy, access controls, firewall and backups. Use a persistent Active Job backend with running workers if queued work must survive restarts. See [known limits](docs/KNOWN_LIMITS.md).
 
+The old `start.sh` helper is not maintained as the installation guide. Use the Compose commands above instead. Uninstalling or migrating to version 0 can remove plugin tables and award history; back up before considering it.
 
-## Creating a New Achievement
+## Learn more
 
-Create a rule in **Administration → Achievement Settings → Custom achievements**. It needs no
-code: choose an event and a condition. See [custom rules](docs/CUSTOM_RULES.md) for examples.
+| Task | Current reference |
+| --- | --- |
+| Manage roles, points, visibility and notifications | [Administration](docs/ADMINISTRATION.md) |
+| Explore the 21 built-in rules | [Built-in rules](docs/BUILTIN_RULES.md) |
+| Create achievements without writing Ruby | [Custom rules](docs/CUSTOM_RULES.md) |
+| Integrate plugins or consume JSON endpoints | [API](docs/API.md) |
+| Migrate a 1.x extension | [v2 migration](docs/V2_MIGRATION.md) |
+| Understand delivery, privacy and scaling limits | [Known limits](docs/KNOWN_LIMITS.md) |
+| Test and maintain the project | [Release checks](docs/RELEASE_CHECKS.md) |
+| Review previous releases and historical plans | [Changelog](CHANGELOG.md) · [Archive](docs/archive/README.md) |
 
-## Plugin API
-
-Other Redmine plugins define achievements as data and report events. Awards are made in the
-background, after the change of the user has been committed.
-
-```ruby
-# In init.rb, after Redmine::Plugin.register
-PervokaAchievement::Api.define_event 'my_plugin.review.completed', fields: { 'lines' => 'number' }
-PervokaAchievement::Api.define_achievement 'my_plugin:careful_reviewer',
-  event: 'my_plugin.review.completed', condition: { 'field' => 'lines', 'op' => 'gte', 'value' => 100 },
-  category: :social, tier: :silver, points: 15
-
-# Where it happens
-PervokaAchievement::Api.emit 'my_plugin.review.completed', user: user, subject_id: review.id, facts: { 'lines' => 120 }
-
-# Subscribe to awards
-PervokaAchievement::Api.on(:achievement_unlocked) do |payload|
-  Rails.logger.info "#{payload[:user].login} unlocked #{payload[:achievement_key]}"
-end
-```
-
-See [docs/API.md](docs/API.md) for the full documentation. v2.0 removed the 1.x interface
-(achievement classes, `register_achievement`, `award`, `increment_progress`). Read the
-[migration guide](docs/V2_MIGRATION.md) **before** you upgrade a Redmine with such plugins: it does
-not start until they are migrated or disabled.
-
-## Known limits
-
-See [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md) for what the plugin does not guarantee, and what you can do about it.
-
-## Roadmap
-
-See [docs/roadmap.md](docs/roadmap.md) for the way from v1.0 to v2.0. Completed milestones are in [CHANGELOG.md](CHANGELOG.md).
-
-## License
-
-MIT
-
-### Custom rules (v1.2)
-
-Administrators can create achievement conditions from committed events using the structured rule editor. See [Custom rules](docs/CUSTOM_RULES.md).
-
-### Achievement viewing and event semantics (v1.3.1)
-
-`view_achievements` is configurable in Administration → Roles and permissions.
-Existing logged-in roles retain their prior access on migration; administrators may revoke it. The leaderboard lists active award holders visible under Redmine user visibility, even when their detailed profile is private. Detailed public profiles and profile links additionally require that user's opt-in (self and administrator access remain available when authorized). On fresh installations, grant this permission to the intended roles after default data is loaded.
-
-Archived records retain their original identity and timestamps. A stored custom point override remains effective; unavailable definition points are shown as unknown and omitted from numeric totals. Restore the original trusted plugin definition to recover its metadata.
-
-Priority Expert uses a priority strictly above the active configured default. Local calendar fields follow Redmine's displayed timezone, including its server-local fallback for users without a timezone. Custom first-event facts refer to retained history and the first observable event; previously deleted or unrecorded history cannot be inferred. If observation fails, the flag is unknown and first-event-dependent custom rules do not match. The two built-in first-issue/assignment milestones still award once on a later qualifying event if missing. Built-in and external achievement events are emitted after the award transaction commits, just as custom awards are. Transient job failures are retried with a bounded retry policy. In-process notifications are best-effort, not a durable exactly-once delivery guarantee.
-
-### Same-page notifications (v1.4)
-
-Foreground pages receive committed awards using bounded same-origin checks every
-three seconds initially, backing off when no new awards are available. Administrators
-can configure the interval or use only page-load delivery. Page-load fallback uses the same database claim/ACK
-mechanism, including recovery of an unacknowledged claim after its 30-second lease.
-No additional broker is required; notification visibility follows the existing
-permission. See [administration guide](docs/ADMINISTRATION.md#notifications) for
-limits, recovery and safe upgrade steps.
+MIT license.

@@ -1,0 +1,72 @@
+name: README quickstart acceptance
+on:
+  pull_request:
+    branches: [master, main]
+    paths:
+      - README.md
+      - docs/verification/**
+      - .github/workflows/docs-quickstart.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  released-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Load the exact README shell blocks
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          readme = Path('README.md').read_text()
+          for name in ('setup', 'defaults', 'operations', 'restart'):
+              pattern = r'<!-- quickstart:' + name + r' -->\s*\x60\x60\x60bash\n(.*?)\n\x60\x60\x60\s*<!-- /quickstart:' + name + r' -->'
+              block = re.search(pattern, readme, re.S)
+              assert block, name
+              Path(f'/tmp/quickstart-{name}.sh').write_text(block.group(1) + '\n')
+          PY
+      - name: Zero-install the stable image, seed defaults, check container commands
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          source /tmp/quickstart-setup.sh
+          source /tmp/quickstart-defaults.sh
+          source /tmp/quickstart-operations.sh
+          source /tmp/quickstart-restart.sh
+          curl --fail --silent --show-error http://127.0.0.1:3000/login >/dev/null
+          # Validate the optional port override without changing the running instance.
+          cat > "$RUNNER_TEMP/quickstart-port.yml" <<'YAML'
+          services:
+            redmine:
+              ports: !override
+                - "127.0.0.1:8080:3000"
+          YAML
+          docker compose -f docker-compose.yml -f compose.release.yml -f "$RUNNER_TEMP/quickstart-port.yml" config --format json | python3 -c 'import json,sys; p=json.load(sys.stdin)["services"]["redmine"]["ports"]; assert len(p)==1 and p[0]["host_ip"]=="127.0.0.1" and str(p[0]["published"])=="8080"'
+      - name: Verify normal role and award in a real browser
+        env:
+          QUICKSTART_ARTIFACTS: ${{ runner.temp }}/quickstart-artifacts
+          QUICKSTART_DIR: ${{ runner.temp }}/pervoka-demo
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+          python3 docs/verification/quickstart.py
+      - name: Upload quickstart screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: released-image-quickstart
+          path: ${{ runner.temp }}/quickstart-artifacts/
+          retention-days: 7
+      - name: Remove only this disposable runner's containers and data
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/pervoka-demo/.env" ]; then
+            cd "$RUNNER_TEMP/pervoka-demo"
+            docker compose down --volumes
+          fi

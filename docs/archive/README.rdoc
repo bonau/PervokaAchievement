@@ -1,0 +1,7 @@
+= Archived — not current documentation
+
+See the current README.md at the repository root.
+
+= Pervoka Achievement
+
+A configurable achievement system for redmine, a fantastic project management web application.
