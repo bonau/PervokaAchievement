@@ -23,8 +23,9 @@ default adapter, not at all. Subscribers of `achievement_unlocked` are not calle
 - Duplicate awards that an older version stored stay and count in the total. The plugin never deletes
   or merges them by itself.
 - Awards of a removed plugin stay readable. They have no points unless a point override is stored.
-- When a user is deleted, the rows of this plugin for that user can stay in the database. They are
-  not shown, and the plugin does not delete them: back up and decide for yourself.
+- When a user is deleted, the rows of this plugin for that user can stay in the database. No
+  profile and no leaderboard shows them, and the plugin does not delete them: back up and decide
+  for yourself.
 - On MySQL, progress of an old type that differs only in letter case blocks the correct type for
   that user. It is reported as `identity_conflict` and never changed. Back up, then correct the
   `achievement_type` of that row.
