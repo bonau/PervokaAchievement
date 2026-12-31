@@ -74,7 +74,16 @@ and a firewall. Never expose the initial setup publicly.
 **Upgrading an existing installation:** do not run the new-install secret
 generation instructions over existing configuration. Back up your database,
 files and configuration; supply your existing database password and
-application secret before updating. PostgreSQL initializes its database
+application secret before updating, **except if it is the former example value**.
+Starting in v2.0.1, Redmine production boot rejects that value, regardless of
+whether it comes from the environment or Redmine configuration. Before the
+upgrade, generate a unique value with `openssl rand -hex 64`, then replace only
+the application secret in your private configuration (for Compose, the
+`REDMINE_SECRET_KEY_BASE` entry in the existing `.env`). Deploy the same new
+secret to all web and worker processes; all users must sign in again.
+Do not change the database password as part of this rotation.
+
+PostgreSQL initializes its database
 password only for a new data directory; changing the environment variable
 alone does not rotate an existing role password. If you need to rotate it,
 coordinate the change to the actual database role with Redmine's new

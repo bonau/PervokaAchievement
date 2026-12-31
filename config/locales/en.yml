@@ -1,5 +1,6 @@
 en:
-  text_achievement_settings_invalid: "No settings were saved. Check that the achievement exists, points are a non-negative whole number within range, and each custom text is at most 255 stored characters."
+  text_achievement_settings_invalid_field: "No settings were saved. Check %{achievement}, field: %{field}. Points must be non-negative whole numbers within range; custom text must fit 255 stored characters."
+  label_achievement_unknown_setting: "Unknown achievement or settings"
   text_custom_rule_limit_exceeded: "Only the first %{limit} enabled rules for each event (by ID) are evaluated. Disable excess rules to restore normal operation."
   text_custom_rule_limit_reached: "Only %{limit} enabled rules per event are permitted."
   text_achievement_definitions_inactive: "Some plugin achievements are not active. Existing awards remain readable."

@@ -1,5 +1,7 @@
 require_relative 'lib/pervoka_achievement/deployment_secret'
-PervokaAchievement::DeploymentSecret.validate! if Rails.env.production?
+if Rails.env.production?
+  PervokaAchievement::DeploymentSecret.validate!(ENV, resolved_secret: Rails.application.secret_key_base)
+end
 
 Redmine::Plugin.register :pervoka_achievement do
   name 'Pervoka Achievement plugin'

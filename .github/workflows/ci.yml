@@ -269,6 +269,11 @@ jobs:
             echo "Invalid application configuration accepted"; exit 1
           fi
           grep -q 'Set a unique application secret' "$RUNNER_TEMP/pervoka-invalid-boot.log"
+          # The effective Rails configuration must be checked, even without either env variable.
+          if "${compose[@]}" exec -T redmine sh -c 'unset SECRET_KEY_BASE REDMINE_SECRET_KEY_BASE; bundle exec ruby -e "require \"./config/application\"; Rails.application.config.secret_key_base = %w[please change this secret key in production].join(%q[_]); Rails.application.initialize!"' > "$RUNNER_TEMP/pervoka-invalid-resolved.log" 2>&1; then
+            echo "Invalid resolved application configuration accepted"; exit 1
+          fi
+          grep -q 'Set a unique application secret' "$RUNNER_TEMP/pervoka-invalid-resolved.log"
           # The isolated database contains no custom rules. Exercise a genuine
           # v1.1 schema -> v1.2 upgrade before the committed award smoke test.
           # Do not perform this downgrade on an existing installation.

@@ -246,7 +246,7 @@ docker-compose logs postgres
 
 **常見原因**：
 - 資料庫尚未準備好：等待幾秒後重試
-- 埠號被佔用：修改 `.env` 中的 `REDMINE_PORT`
+- 埠號被佔用：修改 Compose 的主機埠對應，不變更容器內的 3000 埠
 - 記憶體不足：增加 Docker 可用記憶體
 
 ### 問題：Plugin 未顯示
@@ -393,10 +393,10 @@ docker-compose exec redmine bundle exec rake redmine:plugins:test NAME=pervoka_a
 |---------|-------|------|
 | `POSTGRES_DB` | redmine | PostgreSQL 資料庫名稱 |
 | `POSTGRES_USER` | redmine | PostgreSQL 使用者名稱 |
-| `POSTGRES_PASSWORD` | redmine_password | PostgreSQL 密碼 |
+| `PERVOKA_DB_PASSWORD` | (必須設定) | PostgreSQL 密碼（沿用既有資料庫的密碼） |
 | `REDMINE_LANG` | zh-TW | Redmine 預設語言 |
 | `REDMINE_SECRET_KEY_BASE` | (必須設定) | Rails 密鑰 |
-| `REDMINE_PORT` | 3000 | Redmine 服務埠號 |
+| `REDMINE_BIND_ADDRESS` | 127.0.0.1 | 主機綁定位址（服務埠固定為 3000） |
 
 ## 📚 相關資源
 

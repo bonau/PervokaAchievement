@@ -216,7 +216,7 @@ docker-compose logs -f redmine
 |------|-------|------|
 | `POSTGRES_DB` | redmine | PostgreSQL 資料庫名稱 |
 | `POSTGRES_USER` | redmine | PostgreSQL 使用者 |
-| `POSTGRES_PASSWORD` | redmine_password | PostgreSQL 密碼 |
+| `PERVOKA_DB_PASSWORD` | (必須設定) | PostgreSQL 密碼（沿用既有資料庫的密碼） |
 | `REDMINE_SECRET_KEY_BASE` | (請設定) | Rails 應用程式密鑰 |
 
 ### 可選的變數
@@ -224,7 +224,7 @@ docker-compose logs -f redmine
 | 變數 | 預設值 | 說明 |
 |------|-------|------|
 | `REDMINE_LANG` | zh-TW | 預設語言 |
-| `REDMINE_PORT` | 3000 | 外部存取埠號 |
+| `REDMINE_BIND_ADDRESS` | 127.0.0.1 | 主機綁定位址（服務埠固定為 3000） |
 
 ## 🧪 測試指令
 
