@@ -8,13 +8,15 @@ module PervokaAchievement
     retry_on(*TransientErrors::CLASSES, wait: 5.seconds, attempts: 5)
 
     def perform(event_name, facts)
-      # A damaged packet must not select a user: a query also accepts an array.
-      return unless facts.is_a?(Hash) && facts['actor_id'].is_a?(Integer)
+      return unless facts.is_a?(Hash) && facts['actor_id']
 
       core = RuleCatalog::EVENTS.key?(event_name)
       # A plugin event is validated again here: the queue is another process,
       # possibly another version, and its definition may no longer exist.
-      return reject_plugin_event(event_name) unless core || PluginEvents.valid_packet?(event_name, facts)
+      # A damaged core packet must not select a user either: a query also
+      # accepts an array, and reads a string or a fraction as a number.
+      valid = core ? facts['actor_id'].is_a?(Integer) : PluginEvents.valid_packet?(event_name, facts)
+      return reject(event_name, known: core || PluginDefinitions.event(event_name)) unless valid
 
       # Serialize awards for the same actor, including re-deliveries.
       # Redmine's User#lock! locks the account, not the database row.
@@ -30,9 +32,8 @@ module PervokaAchievement
 
     private
 
-    def reject_plugin_event(event_name)
-      reason = PluginDefinitions.event(event_name) ? 'invalid_schema' : 'unknown_event'
-      PluginEvents.report('event_failed', event_name, reason)
+    def reject(event_name, known:)
+      PluginEvents.report('event_failed', event_name, known ? 'invalid_schema' : 'unknown_event')
     end
   end
 end

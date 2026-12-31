@@ -230,6 +230,7 @@ RSpec.describe PervokaAchievement::PluginEvents do
       others = [[user.id], [1, user.id], user.id.to_s, "#{user.id}abc", user.id + 0.5, true, { 'id' => user.id }, nil]
       others.each { |actor| job.perform_now('issue.closed', packet.merge('actor_id' => actor)) }
       expect(Achievement.where(type: 'sample_plugin:approved')).to be_empty
+      expect(reasons).to eq(['invalid_schema'] * (others.size - 1)) # Without any actor there is nothing to do.
       job.perform_now('issue.closed', packet)
       expect(Achievement.where(type: 'sample_plugin:approved').pluck(:user_id)).to eq([user.id])
     end

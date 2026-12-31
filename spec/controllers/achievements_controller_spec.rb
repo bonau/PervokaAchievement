@@ -266,6 +266,7 @@ RSpec.describe AchievementsController, type: :controller do
 
       it 'links only public profiles and reads the settings once, whatever the number of users' do
         Achievement.create!(type: 'FirstLoveAchievement', user: user, notified_at: Time.current)
+        queries(:leaderboard) # Some lookups happen only once for each process.
         few = queries(:leaderboard)
         public_user, private_user = %w[public private].map do |name|
           other = User.create!(login: "synthetic-#{name}", firstname: name, lastname: 'Fixture',
