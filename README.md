@@ -10,7 +10,7 @@
 
 ## See it in action
 
-![Achievement dashboard showing unlocked badges, total points, and available achievements](docs/screenshots/achievement-dashboard.png)
+![Achievement dashboard showing six unlocked badges and their total of 85 points](docs/screenshots/achievement-dashboard.png)
 
 <details>
 <summary>Explore progress, the leaderboard and custom-rule editor</summary>
@@ -97,7 +97,7 @@ docker compose exec -T redmine sh -c \
 ```
 <!-- /quickstart:defaults -->
 
-The command reuses your configured Rails secret. Choose another supported Redmine locale if preferred; [some translated tracker names affect built-in rules](docs/BUILTIN_RULES.md#tracker-names-and-locales).
+The command reuses your configured Rails secret. To initialize in another supported locale, change REDMINE_LANG in the override and in the default-data command; [some translated tracker names affect built-in rules](docs/BUILTIN_RULES.md#tracker-names-and-locales).
 
 ### 3. First sign-in and role permissions
 
