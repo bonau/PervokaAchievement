@@ -125,6 +125,10 @@ See [docs/API.md](docs/API.md) for the full documentation. v2.0 removed the 1.x 
 [migration guide](docs/V2_MIGRATION.md) **before** you upgrade a Redmine with such plugins: it does
 not start until they are migrated or disabled.
 
+## Known limits
+
+See [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md) for what the plugin does not guarantee, and what you can do about it.
+
 ## Roadmap
 
 See [docs/roadmap.md](docs/roadmap.md) for the way from v1.0 to v2.0. Completed milestones are in [CHANGELOG.md](CHANGELOG.md).

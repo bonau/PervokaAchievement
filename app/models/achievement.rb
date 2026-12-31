@@ -73,6 +73,28 @@ class Achievement < ActiveRecord::Base
       records.sum { |record| record.definition.effective_points(settings_cache) || 0 }
     end
 
+    # User ID => [known score, number of awards]. Reads columns instead of
+    # building a record for each award, and looks up each identity only once.
+    def totals_for(user_ids, settings_cache)
+      rows = where(user_id: user_ids).pluck(:user_id, :type, :custom_achievement_rule_id)
+      rules = CustomAchievementRule.where(id: rows.map(&:last).compact.uniq).index_by(&:id)
+      points = Hash.new do |known, (type, rule_id)|
+        definition = rules[rule_id] || definition_without_rule(type)
+        known[[type, rule_id]] = definition.effective_points(settings_cache) || 0
+      end
+      rows.each_with_object({}) do |(user_id, type, rule_id), totals|
+        total = (totals[user_id] ||= [0, 0])
+        total[0] += points[[type, rule_id]]
+        total[1] += 1
+      end
+    end
+
+    def definition_without_rule(type)
+      return UNTYPED if type.blank?
+
+      definition_for_type(type) || ArchivedDefinition.new(type, :unknown)
+    end
+
     def tiers
       TIERS
     end
@@ -120,10 +142,7 @@ class Achievement < ActiveRecord::Base
   # A custom award refers to its rule by foreign key, every other award to its
   # definition by type.
   def definition
-    return custom_achievement_rule if custom_achievement_rule
-    return UNTYPED if type.blank?
-
-    Achievement.definition_for_type(type) || ArchivedDefinition.new(type, :unknown)
+    custom_achievement_rule || Achievement.definition_without_rule(type)
   end
 
   # Stable identity for subscribers, independent of Ruby classes.

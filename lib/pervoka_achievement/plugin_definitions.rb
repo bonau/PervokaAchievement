@@ -202,17 +202,22 @@ module PervokaAchievement
         definition unless definition.nil? || inactive_reason(definition)
       end
 
+      # Never raises. Matching a pattern fails with an exception for a broken
+      # string and for an encoding that is not compatible with ASCII.
+      def name_matches?(name, pattern)
+        name.is_a?(String) && name.bytesize <= MAX_NAME_BYTES && name.ascii_only? && pattern.match?(name)
+      end
+
       def owner!(name, pattern, label)
-        match = pattern.match(name) if name.is_a?(String) && name.bytesize <= MAX_NAME_BYTES
-        invalid!("invalid #{label}") unless match
+        invalid!("invalid #{label}") unless name_matches?(name, pattern)
+        match = pattern.match(name)
         plugin_id = match[1]
         invalid!("plugin #{plugin_id} is not installed") unless Redmine::Plugin.installed?(plugin_id)
         plugin_id.freeze
       end
 
       def legacy_type!(type)
-        valid = type.is_a?(String) && type.bytesize <= MAX_NAME_BYTES && LEGACY_TYPE.match?(type)
-        invalid!('invalid legacy achievement type') unless valid
+        invalid!('invalid legacy achievement type') unless name_matches?(type, LEGACY_TYPE)
         reserved = BuiltinRules::BY_TYPE.keys + ['Achievement']
         invalid!('built-in types cannot be replaced') if reserved.any? { |name| name.casecmp?(type) }
         type.dup.freeze
@@ -238,7 +243,7 @@ module PervokaAchievement
         result = fields.to_h { |name, type| [name.to_s, type.to_s] }
         invalid!('duplicate or too many fields') if result.size != fields.size || result.size > MAX_FIELDS
         result.each do |name, type|
-          allowed = FIELD_NAME.match?(name) && name.bytesize <= MAX_NAME_BYTES && !RESERVED_FIELDS.include?(name)
+          allowed = name_matches?(name, FIELD_NAME) && !RESERVED_FIELDS.include?(name)
           invalid!('invalid or reserved field name') unless allowed
           invalid!("unknown type for field #{name}") unless RuleCatalog::OPERATORS.key?(type)
         end
@@ -312,7 +317,7 @@ module PervokaAchievement
       def tags!(tags)
         invalid!('invalid tags') unless tags.is_a?(Array) && tags.size <= MAX_TAGS
         tags.map do |tag|
-          invalid!('invalid tags') unless tag.to_s.bytesize <= MAX_NAME_BYTES && FIELD_NAME.match?(tag.to_s)
+          invalid!('invalid tags') unless name_matches?(tag.to_s, FIELD_NAME)
           tag.to_sym
         end.freeze
       end

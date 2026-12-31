@@ -201,6 +201,7 @@ grows: there is no correction or reversal.
 | `delivery_failed` | The worker could not evaluate the achievement or store the result |
 | `invalid_contribution` | `increment_field` was not an integer from 1 to 1,000,000 |
 | `identity_unbound` | `replaces` is set but the type was not adopted |
+| `identity_conflict` | MySQL only: progress or a receipt of a type that differs in letter case is in the way; nothing was counted or changed |
 
 **Limits.** 32 fields per event; 50 events and 200 achievements per plugin; 50 plugin
 achievements per event.

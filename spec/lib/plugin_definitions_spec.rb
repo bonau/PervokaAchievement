@@ -43,7 +43,8 @@ RSpec.describe PervokaAchievement::PluginDefinitions do
   end
 
   ['missing_plugin.a.b', 'sample_plugin.closed', 'issue.created', 'sample_plugin.a__b.c', 'Sample_plugin.a.b',
-   "sample_plugin.a.b\n", "sample_plugin.a.#{'b' * 100}", nil].each do |name|
+   "sample_plugin.a.b\n", "sample_plugin.a.#{'b' * 100}", nil, "sample_plugin.\xFF.b",
+   'sample_plugin.a.b'.encode('UTF-16LE')].each do |name|
     it "rejects the event name #{name.inspect.truncate(40)}" do
       expect { api.define_event(name) }.to raise_error(ArgumentError)
     end

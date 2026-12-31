@@ -88,8 +88,7 @@ module PervokaAchievement
       private
 
       def known_name?(name)
-        name.is_a?(String) && (RuleCatalog::EVENTS.key?(name) ||
-          (name.bytesize <= PluginDefinitions::MAX_NAME_BYTES && PluginDefinitions::EVENT_NAME.match?(name)))
+        RuleCatalog::EVENTS.key?(name) || PluginDefinitions.name_matches?(name, PluginDefinitions::EVENT_NAME)
       end
 
       def packet_for(event_name, user, subject_id, facts, dedup_key)
@@ -145,7 +144,7 @@ module PervokaAchievement
         return unless keys.is_a?(Array) && [4, RuleCatalog::SCHEMA_VERSION].include?(facts['schema_version'])
         return if keys.size > PluginDefinitions::MAX_ACHIEVEMENTS_PER_EVENT
 
-        keys if keys.all? { |key| key.is_a?(String) && PluginDefinitions::ACHIEVEMENT_KEY.match?(key) }
+        keys if keys.all? { |key| PluginDefinitions.name_matches?(key, PluginDefinitions::ACHIEVEMENT_KEY) }
       end
 
       # One savepoint per definition around everything that reads or writes: the
@@ -161,6 +160,8 @@ module PervokaAchievement
         report('event_failed', definition.event_name, reason, achievement_key: definition.key) if reason
       rescue *TransientErrors::CLASSES
         raise
+      rescue Rejected => error
+        report('event_failed', definition.event_name, error.reason, achievement_key: definition.key)
       rescue StandardError
         report('event_failed', definition.event_name, 'delivery_failed', achievement_key: definition.key)
       end
@@ -188,15 +189,25 @@ module PervokaAchievement
       end
 
       def accumulate(definition, actor, event_id, amount)
-        receipt = { achievement_type: definition.stored_type, user_id: actor.id, event_id: event_id }
-        return false if AchievementEventReceipt.exists?(receipt)
+        identity = { achievement_type: definition.stored_type, user_id: actor.id }
+        receipts = AchievementEventReceipt.where(identity.merge(event_id: event_id))
+        return false if exact_row(receipts, definition)
 
-        AchievementEventReceipt.create!(receipt)
-        progress = AchievementProgress.lock.find_or_initialize_by(user_id: actor.id,
-                                                                 achievement_type: definition.stored_type)
+        AchievementEventReceipt.create!(identity.merge(event_id: event_id))
+        progress = exact_row(AchievementProgress.lock.where(identity), definition) || AchievementProgress.new(identity)
         progress.current_count = [(progress.current_count || 0) + amount, MAX_PROGRESS].min
         progress.save!
         progress.current_count >= definition.target_count
+      end
+
+      # MySQL also finds a row whose type differs only in letter case, and its
+      # unique index leaves no room for the correct one. That row belongs to
+      # another identity: never count on it or change it. The savepoint of this
+      # definition is rolled back and the reason is reported.
+      def exact_row(relation, definition)
+        rows = relation.to_a
+        rows.find { |row| row.achievement_type == definition.stored_type } ||
+          (raise Rejected, 'identity_conflict' if rows.any?)
       end
     end
   end

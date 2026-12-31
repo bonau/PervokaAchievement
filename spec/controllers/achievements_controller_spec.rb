@@ -248,6 +248,58 @@ RSpec.describe AchievementsController, type: :controller do
       expect(assigns(:leaderboard).map { |entry| entry[:user] }).not_to include(hidden)
     end
 
+    context 'with rendered pages' do
+      render_views
+
+      # Rows and achievements may not add queries.
+      def queries(action, **params)
+        count = 0
+        counter = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+          count += 1 if payload[:sql].include?('achievement') && payload[:name] != 'SCHEMA'
+        end
+        get action, params: params
+        expect(response).to have_http_status(:success)
+        count
+      ensure
+        ActiveSupport::Notifications.unsubscribe(counter)
+      end
+
+      it 'links only public profiles and reads the settings once, whatever the number of users' do
+        Achievement.create!(type: 'FirstLoveAchievement', user: user, notified_at: Time.current)
+        queries(:leaderboard) # Some lookups happen only once for each process.
+        few = queries(:leaderboard)
+        public_user, private_user = %w[public private].map do |name|
+          other = User.create!(login: "synthetic-#{name}", firstname: name, lastname: 'Fixture',
+            mail: "#{name}-row@example.test", status: User::STATUS_ACTIVE)
+          Achievement.create!(type: 'FirstLoveAchievement', user: other)
+          other
+        end
+        AchievementUserSetting.create!(user: public_user, public_profile: true)
+        AchievementUserSetting.create!(user: private_user, public_profile: false)
+        expect(queries(:leaderboard)).to eq(few)
+        links = Nokogiri::HTML(response.body).css('.achievement_leaderboard a').map { |link| link['href'] }
+        expect(links).to match_array([user, public_user].map { |account| "/achievements/#{account.id}" })
+        expect(response.body).to include(private_user.name)
+      end
+
+      it 'shows the same total and points as before with one read of the settings' do
+        AchievementSetting.create!(achievement_type: 'FirstLoveAchievement', custom_points: 42)
+        Achievement.create!(type: 'FirstLoveAchievement', user: user, notified_at: Time.current)
+        total = user.achievement_score.to_s
+        settings = 0
+        counter = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+          settings += 1 if payload[:sql].match?(/FROM ["`]achievement_settings["`]/)
+        end
+        get :index
+        html = Nokogiri::HTML(response.body)
+        expect(html.at_css('.score_value').text).to eq(total)
+        expect(html.css('.achievement_entry.unlocked .achievement_points').map(&:text)).to eq(["42 #{I18n.t('achievement.points_unit')}"])
+        expect(settings).to eq(1)
+      ensure
+        ActiveSupport::Notifications.unsubscribe(counter)
+      end
+    end
+
     it 'sorts multiple users by score descending' do
       other_user = User.find(3)
       Achievement.where(user_id: [user.id, other_user.id]).delete_all

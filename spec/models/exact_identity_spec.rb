@@ -48,6 +48,55 @@ RSpec.describe 'Exact identities on every database' do
     expect(old.map(&:definition)).to all(be_a(Achievement::ArchivedDefinition))
   end
 
+  # A database that ignores letter case has room for one of the two rows. The
+  # old one is then reported and never counted, changed or replaced.
+  it 'never counts progress on a row or receipt of another letter case' do
+    PervokaAchievement::Api.define_achievement('sample_plugin:counter', event: 'journal.created',
+      condition: { 'always' => true }, target_count: 3)
+    reasons = []
+    subscriber = ActiveSupport::Notifications.subscribe('event_failed.pervoka_achievement') { |*, payload| reasons << payload[:reason] }
+    ignores_case = Achievement.connection.adapter_name.match?(/mysql|trilogy/i)
+    deliver = lambda do |id|
+      PervokaAchievement::DomainEventJob.perform_now('journal.created', {
+        'actor_id' => user.id, 'subject_id' => 1, 'schema_version' => 5, 'event_id' => id,
+        'occurred_at' => Time.current.utc.iso8601(6), 'notes_present' => false, 'notes_length' => 0,
+        'plugin_definitions' => ['sample_plugin:counter']
+      })
+    end
+    counts = -> { AchievementProgress.where(user_id: user.id).pluck(:achievement_type, :current_count).sort }
+
+    id = SecureRandom.uuid
+    receipt = AchievementEventReceipt.create!(user_id: user.id, achievement_type: 'SAMPLE_plugin:counter', event_id: id)
+    deliver.call(id)
+    expect(counts.call).to eq(ignores_case ? [] : [['sample_plugin:counter', 1]])
+    receipt.destroy!
+    AchievementProgress.where(user_id: user.id).delete_all
+
+    AchievementProgress.create!(user: user, achievement_type: 'SAMPLE_plugin:counter', current_count: 2)
+    receipts = AchievementEventReceipt.where(user_id: user.id).count
+    deliver.call(SecureRandom.uuid)
+    expected = [['SAMPLE_plugin:counter', 2]] + (ignores_case ? [] : [['sample_plugin:counter', 1]])
+    expect(counts.call).to eq(expected)
+    expect(AchievementEventReceipt.where(user_id: user.id).count).to eq(receipts + (ignores_case ? 0 : 1))
+    expect(user.awarded?('sample_plugin:counter')).to be(false)
+    expect(reasons).to eq(ignores_case ? %w[identity_conflict identity_conflict] : [])
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
+  it 'adds up the leaderboard exactly like the profiles, for every kind of identity' do
+    now = Time.current
+    AchievementSetting.create!(achievement_type: 'firstloveachievement', custom_points: 77)
+    AchievementSetting.create!(achievement_type: 'GoneAchievement', custom_points: 5)
+    types = ['FirstLoveAchievement', 'firstloveachievement', 'GoneAchievement', 'NeverKnownAchievement',
+             'sample_plugin:commenter', nil, 'FirstLoveAchievement']
+    Achievement.insert_all!(types.map { |type| { user_id: user.id, type: type, custom_achievement_rule_id: nil, created_at: now, updated_at: now } })
+    store('FirstCommentAchievement', custom_achievement_rule_id: rule.id)
+    cache = AchievementSetting.all.index_by(&:achievement_type)
+    expect(Achievement.totals_for([user.id, 1], cache)).to eq(user.id => [user.achievement_score, types.size + 1])
+    expect(Achievement.totals_for([], cache)).to eq({})
+  end
+
   it 'reads a row with a custom rule as an award of that rule only, whatever its type' do
     award = store('FirstCommentAchievement', custom_achievement_rule_id: rule.id)
     expect(award.definition).to eq(rule)

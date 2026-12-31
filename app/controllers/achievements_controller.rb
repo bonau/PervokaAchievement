@@ -35,26 +35,23 @@ class AchievementsController < ApplicationController
   end
 
   def leaderboard
-    users_with_achievements = User.visible(User.current).joins(:achievements)
-      .where(type: 'User', status: User::STATUS_ACTIVE)
-      .includes(achievements: :custom_achievement_rule)
-      .distinct
-    settings_cache = AchievementSetting.all.index_by(&:achievement_type)
-    @leaderboard = users_with_achievements.map do |user|
-      score = Achievement.known_score(user.achievements, settings_cache)
-      { user: user, score: score, count: user.achievements.size }
-    end.sort_by { |entry| -entry[:score] }
+    users = User.visible(User.current).where(type: 'User', status: User::STATUS_ACTIVE)
+                .where(id: Achievement.select(:user_id)).to_a
+    totals = Achievement.totals_for(users.map(&:id), achievement_settings_cache)
+    @leaderboard = users.filter_map do |user|
+      score, count = totals[user.id]
+      { user: user, score: score, count: count } if count
+    end.sort_by { |entry| [-entry[:score], entry[:user].id] }
 
     respond_to do |format|
-      format.html
+      # One query for the whole table, not one for each row.
+      format.html { @public_profile_ids = AchievementUserSetting.public_user_ids }
       format.json { render json: leaderboard_json }
     end
   end
 
   def update_visibility
-    setting = AchievementUserSetting.for(User.current)
-    setting.public_profile = params[:public_profile] == '1'
-    setting.save!
+    AchievementUserSetting.update_visibility!(User.current, params[:public_profile] == '1')
     flash[:notice] = l(:notice_successful_update)
     redirect_to achievements_path
   end
@@ -72,9 +69,13 @@ class AchievementsController < ApplicationController
   end
 
   def load_achievements_for(user)
-    @all_definitions = Achievement.available_definitions.select { |a| AchievementSetting.enabled?(a) }
+    @all_definitions = Achievement.available_definitions.select do |definition|
+      setting = achievement_settings_cache[definition.name]
+      setting.nil? || setting.enabled?
+    end
     @all_definitions += CustomAchievementRule.enabled.order(:id).to_a
     @user_achievements = user.achievements.includes(:custom_achievement_rule)
+    @total_score = Achievement.known_score(@user_achievements, achievement_settings_cache)
     @unlocked_definitions = @user_achievements.map(&:definition).uniq
     @unlockable_definitions = @all_definitions - @unlocked_definitions
 
@@ -88,13 +89,18 @@ class AchievementsController < ApplicationController
     @progresses.merge!(CustomAchievementReceipt.progresses_for(user, @unlockable_definitions))
   end
 
+  # Exact type names, read once for each request. The views share it.
+  def achievement_settings_cache
+    @achievement_settings_cache ||= AchievementSetting.all.index_by(&:achievement_type)
+  end
+
   def definition_json(definition)
     result = {
       type: definition.name,
       name: definition.parameter_name,
       category: definition.category,
       tier: definition.tier,
-      points: definition.effective_points,
+      points: definition.effective_points(achievement_settings_cache),
       tags: definition.tags,
       target_count: definition.target_count,
     }
@@ -114,7 +120,7 @@ class AchievementsController < ApplicationController
   def achievements_json(user)
     {
       user: { id: user.id, login: user.login, name: user.name },
-      total_score: user.achievement_score,
+      total_score: @total_score,
       unlocked: @user_achievements.map { |a| achievement_json(a) },
       locked: @unlockable_definitions.map { |definition|
         progress = @progresses[definition.name]

@@ -36,6 +36,15 @@ RSpec.describe PervokaAchievement::Patches::UserPatch, type: :model do
       Achievement.create!(user: user, custom_achievement_rule: rules.first)
       expect(rules.map { |rule| user.awarded?(rule) }).to eq([true, false])
     end
+
+    it 'does not take a built-in award for a custom rule that is not saved' do
+      Achievement.create!(type: 'FirstLoveAchievement', user: user)
+      rule = CustomAchievementRule.create!(title: 'A', description: 'Test', event_name: 'issue.closed', condition_json: '{"always":true}')
+      Achievement.create!(user: user, custom_achievement_rule: rule)
+      expect(user.awarded?(CustomAchievementRule.new)).to be(false)
+      expect(user.awarded?(CustomAchievementRule.new { |copy| copy.id = rule.id })).to be(false)
+      expect(user.awarded?(CustomAchievementRule.find(rule.id))).to be(true)
+    end
   end
 
   describe '#achievement_score' do
