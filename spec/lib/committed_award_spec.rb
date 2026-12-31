@@ -68,6 +68,35 @@ RSpec.describe 'Committed award lifecycle', type: :model do
     expect(@actor.achievements.where(type: 'FirstCommentAchievement')).to be_empty
   end
 
+  # Rails runs commit callbacks of a nested transaction early in such a case.
+  it 'sends mail and the unlocked event once, only when a transaction that is not joinable commits' do
+    unlocked = []
+    PervokaAchievement::Api.on(:achievement_unlocked) do |payload|
+      unlocked << [payload.fetch(:achievement).type, Achievement.connection.transaction_open?]
+    end
+    award = lambda do |outcome|
+      Achievement.transaction(joinable: false) do
+        Achievement.create!(type: 'FirstLoveAchievement', user: @actor)
+        Achievement.transaction { Achievement.create!(type: 'CloseProjectAchievement', user: @actor) }
+        Achievement.transaction do
+          Achievement.create!(type: 'FirstCommentAchievement', user: @actor)
+          raise ActiveRecord::Rollback
+        end
+        expect(unlocked).to be_empty
+        expect(Mailer).not_to have_received(:achievement_unlocked)
+        raise ActiveRecord::Rollback if outcome == :rollback
+      end
+    end
+    award.call(:rollback)
+    expect(unlocked).to be_empty
+    expect(Mailer).not_to have_received(:achievement_unlocked)
+    expect(@actor.achievements.reload).to be_empty
+    award.call(:commit)
+    expect(unlocked).to match_array([['FirstLoveAchievement', false], ['CloseProjectAchievement', false]])
+    expect(Mailer).to have_received(:achievement_unlocked).twice
+    expect(@actor.achievements.reload.pluck(:type)).to match_array(%w[FirstLoveAchievement CloseProjectAchievement])
+  end
+
   it 'retries transient evaluation failures instead of silently losing the event' do
     packet = { 'actor_id' => @actor.id, 'notes_present' => true, 'notes_length' => 200 }
     previous = PervokaAchievement::DomainEventJob.queue_adapter

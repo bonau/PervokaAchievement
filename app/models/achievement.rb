@@ -132,8 +132,7 @@ class Achievement < ActiveRecord::Base
   end
 
   def publish_committed_award
-    deliver_mail
-    fire_unlocked_event
+    PervokaAchievement::CommittedAward.new(self).committed!
   end
 
   def deliver_mail

@@ -35,8 +35,13 @@ RSpec.describe 'Plugin event delivery with real transactions', type: :model do
     api.emit(event, user: @actor, subject_id: 1, facts: { 'lines' => lines })
   end
 
+  # A core event as the model patches capture it, with the number as its hours.
+  def capture(hours)
+    PervokaAchievement::DomainEvents.capture(@actor, 'time_entry.created', @actor.id, { 'hours' => hours, 'project_id' => 1 })
+  end
+
   def sent
-    @packets.map { |packet| packet['lines'] }
+    @packets.map { |packet| packet['lines'] || packet['hours'] }
   end
 
   it 'publishes at once without a transaction and reports a refused queue as false' do
@@ -65,6 +70,55 @@ RSpec.describe 'Plugin event delivery with real transactions', type: :model do
       raise ActiveRecord::Rollback
     end
     expect(sent).to eq([1, 3, 4])
+  end
+
+  # Rails runs commit callbacks of a nested transaction early in such a case.
+  # Both kinds of events, from a source that is committed or rolled back late.
+  { 'a plugin event' => ->(spec, number) { spec.emit(number) },
+    'a core event' => ->(spec, number) { spec.capture(number) } }.each do |kind, send_event|
+    it "queues #{kind} once, only when a transaction that is not joinable commits" do
+      queued_while_open = []
+      allow(job).to receive(:perform_later) do |_, packet|
+        queued_while_open << User.connection.transaction_open?
+        @packets << packet
+      end
+      source = lambda do |offset, &finish|
+        User.transaction(joinable: false) do
+          send_event.call(self, offset + 1)
+          User.transaction { send_event.call(self, offset + 2) }
+          User.transaction do
+            send_event.call(self, offset + 3)
+            raise ActiveRecord::Rollback
+          end
+          User.transaction do
+            send_event.call(self, offset + 4)
+            User.transaction(requires_new: true, joinable: false) { User.transaction { send_event.call(self, offset + 5) } }
+          end
+          expect(@packets).to be_empty
+          finish&.call
+        end
+      end
+      source.call(10) { raise ActiveRecord::Rollback }
+      expect { source.call(20) { raise 'source failed' } }.to raise_error('source failed')
+      expect(@packets).to be_empty
+      source.call(30)
+      expect(sent).to match_array([31, 32, 34, 35])
+      expect(queued_while_open).to all(be(false))
+    end
+
+    it "does not award #{kind} whose source is rolled back outside a committed savepoint" do
+      api.define_achievement('sample_plugin:any', event: event, condition: { 'always' => true })
+      api.define_achievement('sample_plugin:core', event: 'time_entry.created', condition: { 'always' => true })
+      allow(job).to receive(:perform_later) { |name, packet| job.new.perform(name, packet) || true }
+      outer = lambda do |committed|
+        User.transaction(joinable: false) do
+          User.transaction { send_event.call(self, 1) }
+          raise ActiveRecord::Rollback unless committed
+        end
+        @actor.achievements.reload.where("type LIKE 'sample_plugin:%'").count
+      end
+      expect([outer.call(false), outer.call(true)]).to eq([0, 1])
+    end
   end
 
   it 'reports a queue failure after commit without breaking the committed caller' do

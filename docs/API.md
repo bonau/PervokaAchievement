@@ -142,8 +142,6 @@ key is permanent. Text comes from your plugin's locale files under
 definition returns the existing one; a different definition of the same name is an error. Both
 define methods return a frozen descriptor. `Api.definition(key)` finds it later.
 
-**Outer transactions.** Events follow `after_commit` of Rails: inside a transaction opened with `joinable: false`, they are sent when a transaction nested in it is committed, even if the outer one is rolled back later. Do not nest `emit` or a tracked save that way.
-
 **What `emit` returns.** Ordinary validation and delivery failures return false without raising.
 A transient database failure inside an open transaction is re-raised so its owner can roll back or retry the complete transaction. Never rescue that error merely to continue saving in the same transaction: InnoDB may already have rolled back all of it. After-commit diagnostic failures do not fail the already committed request.
 
@@ -152,9 +150,25 @@ A transient database failure inside an open transaction is re-raised so its owne
 - `false`: the event was rejected, or could not be queued at once.
 
 Only transactions on Redmine's main database connection are observed. If your source record is
-in another database, call `emit` after that database has committed. A transactional test needs
-its own `transaction` block around the call. Delivery is best effort. It is neither
+in another database, call `emit` after that database has committed. Delivery is best effort. It is neither
 crash-proof nor exactly once.
+
+"Outermost" means every transaction that is open, also one with `joinable: false`, where
+`after_commit` of Rails would already run at the end of a nested transaction. If any
+transaction around the call is rolled back, the event is dropped.
+
+**Your tests.** Rails wraps a transactional test in such a transaction and never commits it.
+Turn that off (`self.use_transactional_tests = false`), or let the wrapper not count, and put
+`emit` in its own `transaction` block:
+
+```ruby
+# RSpec. Tests only: production code must never replace this.
+before do
+  wrapper = ActiveRecord::Base.connection.open_transactions
+  allow(PervokaAchievement::TransactionParticipant)
+    .to receive(:transaction_open?) { |connection| connection.open_transactions > wrapper }
+end
+```
 
 **Facts** must contain exactly the declared fields: finite numbers (Integer or Float),
 booleans, or strings up to 512 bytes. Integration code cannot emit a core event or set
@@ -173,7 +187,7 @@ grows: there is no correction or reversal.
 
 **Diagnosis.** Subscribe to `event_rejected.pervoka_achievement` (rejection before acceptance) and
 `event_failed.pervoka_achievement` (a problem after acceptance) with
-`ActiveSupport::Notifications`. Subscribers run after the transaction that was open has ended, committed or not, so their own database work and errors cannot change it. The log line is written at once. A test with transactional fixtures never ends its transaction: check the log line there, or test without them. The payload and the log hold only `event_name`,
+`ActiveSupport::Notifications`. Subscribers run after the transaction that was open has ended, committed or not, so their own database work and errors cannot change it. The log line is written at once. See "Your tests" above for transactional tests. The payload and the log hold only `event_name`,
 `achievement_key` and `reason`:
 
 | Reason | Meaning |
@@ -220,7 +234,7 @@ end
 |-------|-----------|-------------|
 | `:achievement_unlocked` | Any achievement is awarded | `user`, `achievement`, `achievement_key`, `achievement_definition` |
 
-Events are emitted after the award transaction commits. Subscriber failures are caught and logged; they do not roll back the already committed award. Delivery is best-effort, not a durable exactly-once event stream.
+Events are emitted after the outermost transaction around the award commits, and never if it is rolled back. Subscriber failures are caught and logged; they do not roll back the already committed award. Delivery is best-effort, not a durable exactly-once event stream.
 
 ---
 
