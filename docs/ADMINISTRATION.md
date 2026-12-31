@@ -76,7 +76,7 @@ Users can opt in to a public achievement profile at `/achievements/:user_id`. Th
 
 When a user unlocks an achievement:
 
-1. **Email** — a notification email is sent immediately.
+1. **Email** — a notification email is put in the job queue.
 2. **Toast** — an already-open, visible Redmine page checks for its user's newly
    committed awards at a configurable interval (initially three seconds, backing off to 30 seconds after repeated empty responses) and displays an in-app popup
    (auto-dismisses after six seconds). A full page load also includes a fallback
@@ -101,6 +101,8 @@ A user needs the `view_achievements` permission even for their own notifications
 Revocation stops future delivery. Historical `notified_at` values are retained.
 
 Email and page-load notifications remain automatic. To prevent notifications for a specific achievement, disable the achievement in the admin panel.
+
+See [known limits](KNOWN_LIMITS.md) for what delivery does not guarantee.
 
 ## REST API
 
