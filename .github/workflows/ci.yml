@@ -263,6 +263,12 @@ jobs:
           "${compose[@]}" up --no-build --detach --wait --wait-timeout 240
           curl --fail --silent --show-error --max-time 15 http://127.0.0.1:3000/login >/dev/null
           "${compose[@]}" exec -T redmine test ! -e /usr/src/redmine/plugins/pervoka_achievement/.env
+          # An unsafe legacy configuration must fail at application boot even
+          # when using an image directly rather than Compose interpolation.
+          if "${compose[@]}" exec -T redmine sh -c 'export SECRET_KEY_BASE=$(printf "%s" please_change_this_secret_key_in_production); bundle exec rails runner "puts :unexpected_boot"' > "$RUNNER_TEMP/pervoka-invalid-boot.log" 2>&1; then
+            echo "Invalid application configuration accepted"; exit 1
+          fi
+          grep -q 'Set a unique application secret' "$RUNNER_TEMP/pervoka-invalid-boot.log"
           # The isolated database contains no custom rules. Exercise a genuine
           # v1.1 schema -> v1.2 upgrade before the committed award smoke test.
           # Do not perform this downgrade on an existing installation.
@@ -310,15 +316,22 @@ jobs:
             use_image "$2"
             # New empty disposable database for the actual previous image.
             "${current[@]}" down --volumes
-            "${previous[@]}" pull redmine
-            "${previous[@]}" up --no-build --detach --wait --wait-timeout 240
-            next_state "$(cat "$scripts/seed_previous.rb")" "${previous[@]}"
+            if [[ "$version" == 2.0.0 ]]; then
+              "${rollback[@]}" pull redmine
+              "${rollback[@]}" up --no-build --detach --wait --wait-timeout 240
+              next_state "$(cat "$scripts/seed_previous.rb")" "${rollback[@]}"
+            else
+              "${previous[@]}" pull redmine
+              "${previous[@]}" up --no-build --detach --wait --wait-timeout 240
+              next_state "$(cat "$scripts/seed_previous.rb")" "${previous[@]}"
+            fi
             start "${current[@]}"
             run_ruby "$(cat "$scripts/verify_upgrade.rb")" "${current[@]}"
           }
           verify_upgrade 1.3.1 sha256:63d887f03540b1e20ea70d20cd815c4aa5ea62a69e58d2516b334fc722a545e9 2
           verify_upgrade 1.4.0 sha256:8b8e95eeb866cccfe7729239b8f4fa4236326f33c2e1104bc257364f13940cb2 4
           verify_upgrade 1.5.0 sha256:e20c9e1b8b16fb1599917fa55aaa133d27c619d1c2d3b4b60badc5308ad8d3c5 4
+          verify_upgrade 2.0.0 sha256:799343466db3ae607f2bba578c3de9b3298902289f331eb09cf279d9a4887623 5
           verify_upgrade 1.6.0 "$v16" 5
 
           # Back to v1.6.0 with awards, progress, notices and packets that v2.0

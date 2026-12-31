@@ -11,7 +11,7 @@ module PervokaAchievement
       # snapshot still qualifies for builtin seeds, but never for custom rules.
       legacy_packet = !facts.key?('schema_version') && !facts.key?('event_id')
       occurred_at = current_packet_time(facts) unless legacy_packet
-      return unless legacy_packet || occurred_at
+      return unless (legacy_packet || occurred_at) && actor.active? && actor.logged?
 
       # Corrected facts are not inferred from earlier snapshots. Preserve the
       # other legacy event contracts and all previously stored awards.
@@ -19,7 +19,7 @@ module PervokaAchievement
       facts = resolve_first(event, actor, facts, occurred_at) if facts['schema_version'] == RuleCatalog::SCHEMA_VERSION
       facts = facts.except('priority_expert') unless corrected
       BuiltinRules.for_event(event).each { |seed| evaluate_seed(seed, actor, facts) }
-      return if legacy_packet || !actor.active? || !actor.logged?
+      return if legacy_packet
 
       PluginEvents.evaluate(event, actor, facts)
 
@@ -27,7 +27,7 @@ module PervokaAchievement
                                  .limit(RuleCatalog::MAX_ACTIVE_PER_EVENT + 1).pluck(:id)
       if ids.size > RuleCatalog::MAX_ACTIVE_PER_EVENT
         Rails.logger.error('PervokaAchievement active rule limit exceeded')
-        return
+        ids = ids.first(RuleCatalog::MAX_ACTIVE_PER_EVENT)
       end
 
       custom_facts = corrected ? facts : facts.except('first_issue', 'first_love')
@@ -83,10 +83,19 @@ module PervokaAchievement
 
     def self.evaluate_one(id, event, actor, facts, occurred_at)
       CustomAchievementRule.transaction(requires_new: true) do
-        rule = CustomAchievementRule.lock.find_by(id: id)
-        next unless rule&.enabled? && rule.event_name == event && rule.enabled_at && occurred_at >= rule.enabled_at
+        # Most rules do not match. Do not hold a cross-actor row lock while
+        # rejecting them. The actor lock already serializes this user's receipts.
+        rule = CustomAchievementRule.find_by(id: id)
+        next unless eligible?(rule, event, occurred_at)
         next if Achievement.exists?(user_id: actor.id, custom_achievement_rule_id: rule.id)
         next unless rule.expression.matches?(facts)
+
+        condition_json = rule.condition_json
+        rule = CustomAchievementRule.lock.find_by(id: id)
+        next unless eligible?(rule, event, occurred_at)
+        # Enabled definitions are sealed, but recheck if out-of-band changes
+        # altered the condition between the two reads.
+        next if condition_json != rule.condition_json && !rule.expression.matches?(facts)
 
         if rule.target_count > 1
           receipts = CustomAchievementReceipt.where(custom_achievement_rule_id: rule.id, user_id: actor.id)
@@ -107,5 +116,10 @@ module PervokaAchievement
       Rails.logger.error("PervokaAchievement custom rule #{id} failed (#{error.class})")
     end
     private_class_method :evaluate_one
+
+    def self.eligible?(rule, event, occurred_at)
+      rule&.enabled? && rule.event_name == event && rule.enabled_at && occurred_at >= rule.enabled_at
+    end
+    private_class_method :eligible?
   end
 end

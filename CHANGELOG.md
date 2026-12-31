@@ -2,6 +2,12 @@
 
 All notable changes to PervokaAchievement are documented in this file.
 
+## [2.0.1]
+
+- Harden deployment configuration and validate administrator settings atomically.
+- Keep bounded rule evaluation deterministic, avoid unnecessary rule-row locks, and consistently exclude inactive users.
+- Display rule-limit warnings and keep evaluating eligible rules within the configured bound.
+
 ## [2.0.0]
 
 Read the [migration guide](docs/V2_MIGRATION.md) before upgrading. Redmine does not start while a plugin still registers 1.x achievements.

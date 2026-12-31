@@ -52,6 +52,15 @@ RSpec.describe AdminCustomAchievementsController, type: :controller do
     expect(rule.points).to eq(31)
   end
 
+  it 'warns the administrator about pre-existing excess enabled rules' do
+    stub_const('PervokaAchievement::RuleCatalog::MAX_ACTIVE_PER_EVENT', 1)
+    CustomAchievementRule.create!(attributes)
+    excess = CustomAchievementRule.create!(attributes.merge(enabled: false))
+    excess.update_columns(enabled: true)
+    get :index
+    expect(assigns(:over_limit_events)).to eq('issue.created' => 2)
+  end
+
   it 'denies ordinary users on both read and write routes' do
     request.session[:user_id] = member.id
     User.current = member

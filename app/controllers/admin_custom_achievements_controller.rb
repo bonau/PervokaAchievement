@@ -6,6 +6,8 @@ class AdminCustomAchievementsController < ApplicationController
 
   def index
     @rules = CustomAchievementRule.order(:id).limit(501).to_a
+    @over_limit_events = CustomAchievementRule.enabled.group(:event_name)
+      .having('COUNT(*) > ?', PervokaAchievement::RuleCatalog::MAX_ACTIVE_PER_EVENT).count
   end
 
   def new

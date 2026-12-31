@@ -26,6 +26,15 @@ RSpec.describe PervokaAchievement::RuleExpression do
     expect(expr.matches?('hours_since_created' => 25)).to be(true)
   end
 
+  it 'gives the same result despite scheduler pauses while validating and evaluating a bounded tree' do
+    # A clock jump made the previous wall-time budget silently reject a valid tree.
+    allow(Process).to receive(:clock_gettime).and_call_original
+    tick = 0
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { tick += 1 }
+    expr = compile('all' => Array.new(16) { { 'always' => true } })
+    expect(expr.matches?({})).to be(true)
+  end
+
   it 'supports only named captured aggregates for the selected event' do
     node = { 'aggregate' => 'distinct_trackers_by_author', 'op' => 'gte', 'value' => 3 }
     expr = compile(node, 'issue.created')

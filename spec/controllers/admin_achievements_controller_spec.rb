@@ -254,6 +254,40 @@ RSpec.describe AdminAchievementsController, type: :controller do
       expect(setting.custom_title).to be_nil
     end
 
+    it 'rejects invalid values and unknown types without saving any row or showing success' do
+      setting = AchievementSetting.create!(achievement_type: 'CreateFirstIssueAchievement', custom_points: 50)
+      [
+        ['FirstLoveAchievement', { custom_points: '2147483648' }],
+        ['FirstLoveAchievement', { custom_points: '1.5' }],
+        ['FirstLoveAchievement', { custom_points: '-1' }],
+        ['FirstLoveAchievement', { custom_title: 'a' * 256 }],
+        ['FirstLoveAchievement', { custom_title: '&' * 255 }],
+        ['UnregisteredAchievement', { custom_points: '5' }],
+        ['firstloveachievement', { custom_points: '5' }],
+        ['FirstLoveAchievement', { custom_title: { nested: 'invalid' } }]
+      ].each do |type, changes|
+        patch :bulk_update, params: { settings: {
+          setting.achievement_type => { enabled: '0', custom_points: '10' },
+          type => { enabled: '1' }.merge(changes)
+        } }
+        expect(response).to redirect_to(admin_achievements_path)
+        expect(flash[:error]).to be_present
+        expect(flash[:notice]).to be_nil
+        expect(setting.reload.attributes.values_at('enabled', 'custom_points')).to eq([true, 50])
+        expect(AchievementSetting.count).to eq(1)
+      end
+    end
+
+    it 'accepts the maximum valid point value and preserves an unmodified legacy value' do
+      setting = AchievementSetting.create!(achievement_type: 'CreateFirstIssueAchievement', custom_points: 50)
+      patch :bulk_update, params: { settings: { setting.achievement_type => { enabled: '1', custom_points: '2147483647' } } }
+      expect(setting.reload.custom_points).to eq(2_147_483_647)
+      setting.update_columns(custom_points: -2)
+      patch :bulk_update, params: { settings: { setting.achievement_type => { enabled: '0', custom_points: '-2' } } }
+      expect(setting.reload.custom_points).to eq(-2)
+      expect(setting.enabled).to be(false)
+    end
+
     it 'redirects to index with success notice' do
       patch :bulk_update, params: {
         settings: {

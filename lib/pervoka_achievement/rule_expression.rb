@@ -9,7 +9,6 @@ module PervokaAchievement
     MAX_NODES = 64
     MAX_DEPTH = 6
     MAX_CHILDREN = 16
-    MAX_SECONDS = 0.025
 
     attr_reader :tree
 
@@ -22,14 +21,12 @@ module PervokaAchievement
       @event = event
       @references = {}
       @count = 0
-      @deadline = monotonic + MAX_SECONDS
       validate(@tree, 1)
     rescue JSON::ParserError, JSON::NestingError
       raise Invalid
     end
 
     def matches?(facts)
-      @deadline = monotonic + MAX_SECONDS
       # Validate EVERY referenced fact before boolean evaluation. Missing
       # or corrupt facts must never turn into awards through NOT or OR.
       return false unless facts.is_a?(Hash)
@@ -42,16 +39,7 @@ module PervokaAchievement
 
     private
 
-    def monotonic
-      Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    end
-
-    def budget!
-      raise Invalid if monotonic > @deadline
-    end
-
     def validate(node, depth)
-      budget!
       @count += 1
       raise Invalid if @count > MAX_NODES || depth > MAX_DEPTH || !node.is_a?(Hash)
 
@@ -82,7 +70,6 @@ module PervokaAchievement
     end
 
     def evaluate(node, facts)
-      budget!
       return node['all'].all? { |child| evaluate(child, facts) } if node.key?('all')
       return node['any'].any? { |child| evaluate(child, facts) } if node.key?('any')
       return !evaluate(node['not'], facts) if node.key?('not')

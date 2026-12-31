@@ -136,8 +136,8 @@ redmine:
 ### 手動啟動
 
 ```bash
-# 1. 建立環境變數檔案
-cp .env.example .env
+# 1. 依 README 的 Docker 指南建立環境變數檔案（全新安裝）
+# 既有安裝請保留原設定。
 
 # 2. 建立並啟動容器
 docker-compose up -d --build
@@ -185,7 +185,7 @@ docker-compose logs -f redmine
 1. **更改所有預設密碼**
    ```bash
    # 在 .env 檔案中設定強密碼
-   POSTGRES_PASSWORD=your_strong_password
+   PERVOKA_DB_PASSWORD=your_strong_password
    REDMINE_SECRET_KEY_BASE=your_secret_key
    ```
 

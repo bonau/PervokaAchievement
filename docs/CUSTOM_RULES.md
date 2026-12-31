@@ -47,8 +47,10 @@ conditions. Comparisons use `eq/ne` for text/booleans and `eq/ne/lt/lte/gt/gte` 
 All referenced facts must be present with valid types before boolean evaluation (including
 under NOT or OR). Unknown events, fields, operators and extra keys are rejected. The
 maximum encoded tree is 16 KiB, 64 nodes, six levels and 16 children/group. Evaluation
-checks a monotonic 25 ms deadline. There are up to 500 definitions and 100 active rules per
-event; background evaluation has a defensive per-event cap.
+is structurally bounded and does not reject valid conditions just because a process pauses.
+There are up to 500 definitions and 100 active rules per event. If existing data or
+concurrent changes exceed that limit, the worker evaluates the first 100 in ID order;
+the administration page displays the affected events and counts. Disable excess rules.
 
 ## Enablement, retry and migration
 
@@ -58,8 +60,9 @@ event; background evaluation has a defensive per-event cap.
 - Only events captured at or after the latest enablement can qualify. A rule disabled
   before a worker evaluates does not consume that event, even if it was queued earlier.
   Re-enabling does not replay events from the disabled interval. Prior earned awards and
-  accrued progress are retained. Rule-row locking serializes administrative changes vs.
-  evaluation; the transaction that acquires the lock first defines the ordering.
+  accrued progress are retained. Nonmatching rules do not take a rule-row lock. Matching
+  rules are checked again under the lock to serialize awards against administrative changes.
+  Locked or otherwise inactive accounts do not receive new built-in, custom or plugin awards.
 - An award is uniquely identified by (user, custom rule), separate from the built-in and
   plugin types. For targets greater than one, receipt identifiers (rule, user, event UUID) are
   stored transactionally only until the target is reached. No event payload or durable

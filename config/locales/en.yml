@@ -1,4 +1,7 @@
 en:
+  text_achievement_settings_invalid: "No settings were saved. Check that the achievement exists, points are a non-negative whole number within range, and each custom text is at most 255 stored characters."
+  text_custom_rule_limit_exceeded: "Only the first %{limit} enabled rules for each event (by ID) are evaluated. Disable excess rules to restore normal operation."
+  text_custom_rule_limit_reached: "Only %{limit} enabled rules per event are permitted."
   text_achievement_definitions_inactive: "Some plugin achievements are not active. Existing awards remain readable."
   text_achievement_definition_identity_unbound: "waiting for its plugin's database migration (redmine:plugins:migrate)"
   text_achievement_undefined_types: "Stored awards whose achievement is no longer defined. They stay readable; without a point override they add no points. Awards without a type keep their former default points."

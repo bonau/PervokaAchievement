@@ -174,25 +174,13 @@ docker rmi pervoka-achievement-redmine
 
 1. **更改密鑰**
 
-建立 `.env` 檔案（從 `.env.example` 複製）：
-
-```bash
-cp .env.example .env
-```
-
-生成新的密鑰：
-
-```bash
-docker run --rm redmine:5.1 bundle exec rake secret
-```
-
-將生成的密鑰填入 `.env` 檔案的 `REDMINE_SECRET_KEY_BASE`。
+全新安裝請依 [README 的 Docker 指南](README.md#docker) 產生唯一的密鑰與資料庫密碼。既有安裝請保留原設定；如果必須輪替應用程式密鑰，先備份並安排維護時段，現有登入工作階段可能失效。
 
 2. **更改資料庫密碼**
 
 在 `.env` 檔案中修改：
 ```env
-POSTGRES_PASSWORD=your_strong_password_here
+PERVOKA_DB_PASSWORD=your_strong_password_here
 ```
 
 3. **使用反向代理**

@@ -69,7 +69,7 @@
             <td data-label="<%= l(:label_achievement_points) %>">
               <%= number_field_tag "settings[#{definition.name}][custom_points]",
                                    setting.respond_to?(:custom_points) ? setting.custom_points : nil,
-                                   'aria-label': "#{l(:label_achievement_points)} - #{l(definition.locale_prefix(:title))}", placeholder: definition.points, min: 0, style: 'width: 60px' %>
+                                   'aria-label': "#{l(:label_achievement_points)} - #{l(definition.locale_prefix(:title))}", placeholder: definition.points, min: 0, max: 2147483647, style: 'width: 60px' %>
             </td>
             <td data-label="<%= l(:label_achievement_custom_title) %>">
               <%= text_field_tag "settings[#{definition.name}][custom_title]",

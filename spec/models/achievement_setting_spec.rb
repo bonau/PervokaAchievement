@@ -68,6 +68,14 @@ RSpec.describe AchievementSetting, type: :model do
       expect(setting.custom_points).to eq 50
     end
 
+    it 'rejects values outside the supported integer range and long stored text' do
+      [2_147_483_648, '2147483648', -1, '1.5', 1.5].each do |points|
+        expect(described_class.new(achievement_type: definition.name, custom_points: points)).not_to be_valid
+      end
+      expect(described_class.new(achievement_type: definition.name, custom_title: 'x' * 256)).not_to be_valid
+      expect(described_class.new(achievement_type: definition.name, custom_title: 'x' * 255)).to be_valid
+    end
+
     it 'allows nil custom_points' do
       setting = AchievementSetting.create!(achievement_type: definition.name, custom_points: nil)
       expect(setting.custom_points).to be_nil

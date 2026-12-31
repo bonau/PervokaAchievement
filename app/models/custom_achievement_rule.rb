@@ -116,6 +116,6 @@ class CustomAchievementRule < ActiveRecord::Base
     return if self.class.enabled.where(event_name: event_name).where.not(id: id).count <
               PervokaAchievement::RuleCatalog::MAX_ACTIVE_PER_EVENT
 
-    errors.add(:enabled, :invalid)
+    errors.add(:enabled, I18n.t(:text_custom_rule_limit_reached, limit: PervokaAchievement::RuleCatalog::MAX_ACTIVE_PER_EVENT))
   end
 end

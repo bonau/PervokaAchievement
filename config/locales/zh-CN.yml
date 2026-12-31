@@ -1,4 +1,7 @@
 "zh-CN":
+  text_achievement_settings_invalid: "未保存任何设置。请确认成就存在、点数是范围内的非负整数，且每段自定义文本保存后不超过 255 个字符。"
+  text_custom_rule_limit_exceeded: "每个事件仅评估按 ID 排序的前 %{limit} 条启用规则。请停用超额规则以恢复正常运行。"
+  text_custom_rule_limit_reached: "每个事件最多启用 %{limit} 条规则。"
   text_achievement_definitions_inactive: "部分插件成就尚未生效，已有奖项仍可查看。"
   text_achievement_definition_identity_unbound: "等待该插件执行数据库迁移（redmine:plugins:migrate）"
   text_achievement_undefined_types: "以下奖项的成就已没有定义。奖项仍可查看；没有自定义点数时不计分，没有类型的旧奖项则保留原来的默认点数。"
