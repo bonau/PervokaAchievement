@@ -60,6 +60,10 @@ observable event in retained history. Older packets lack reliable strict flags;
 an unsuccessful observation is unknown and cannot match a condition that
 references it. No subsequent event or synthetic backfill fabricates first history.
 
+## Tracker names and locales
+
+`Bug Hunter` compares the captured tracker name to `bug` after case normalization; it is not a locale-independent tracker ID. If your translated or customized tracker has a different name (for example, a localized Bug tracker), this built-in does not match. Use a custom rule with your actual tracker name if you prefer not to rename the tracker.
+
 ## Upgrades
 
 Nothing is re-evaluated or backfilled by an upgrade. See the

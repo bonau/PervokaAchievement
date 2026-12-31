@@ -40,9 +40,18 @@ jobs:
           source /tmp/quickstart-operations.sh
           source /tmp/quickstart-restart.sh
           curl --fail --silent --show-error http://127.0.0.1:3000/login >/dev/null
+          # Validate the optional port override without changing the running instance.
+          cat > "$RUNNER_TEMP/quickstart-port.yml" <<'YAML'
+          services:
+            redmine:
+              ports: !override
+                - "127.0.0.1:8080:3000"
+          YAML
+          docker compose -f docker-compose.yml -f compose.release.yml -f "$RUNNER_TEMP/quickstart-port.yml" config --format json | python3 -c 'import json,sys; p=json.load(sys.stdin)["services"]["redmine"]["ports"]; assert len(p)==1 and p[0]["host_ip"]=="127.0.0.1" and str(p[0]["published"])=="8080"'
       - name: Verify normal role and award in a real browser
         env:
           QUICKSTART_ARTIFACTS: ${{ runner.temp }}/quickstart-artifacts
+          QUICKSTART_DIR: ${{ runner.temp }}/pervoka-demo
         run: |
           python3 -m pip install playwright
           python3 -m playwright install chromium
@@ -59,5 +68,5 @@ jobs:
         run: |
           if [ -f "$RUNNER_TEMP/pervoka-demo/.env" ]; then
             cd "$RUNNER_TEMP/pervoka-demo"
-            docker compose -f docker-compose.yml -f compose.release.yml down --volumes
+            docker compose down --volumes
           fi

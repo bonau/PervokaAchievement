@@ -36,54 +36,22 @@
 ### 提交程式碼
 
 1. Fork 這個專案
-2. 從 `develop` 建立您的功能分支 (`git checkout develop && git checkout -b feature/amazing-feature`)
+2. 從 `master` 建立您的功能分支 (`git checkout master && git checkout -b feature/amazing-feature`)
 3. 撰寫測試並確保所有測試通過
 4. 遵循程式碼風格指南
 5. 提交您的變更 (`git commit -m 'Add some amazing feature'`)
 6. 推送到分支 (`git push origin feature/amazing-feature`)
-7. 開啟一個 **以 `develop` 為 base** 的 Pull Request
+7. 開啟一個 **以 `master` 為 base** 的 Pull Request
 
 ## 開發流程
 
 ### 環境設定
 
-#### 使用 Docker（推薦）
+#### 開發／測試環境
 
-```bash
-# 啟動開發環境
-docker-compose up -d
-
-# 進入容器
-docker-compose exec redmine bash
-
-# 執行測試
-cd plugins/pervoka_achievement
-bundle exec rspec spec
-```
-
-#### 本地開發
-
-```bash
-# 1. 安裝 Redmine
-git clone https://github.com/redmine/redmine.git
-cd redmine
-bundle install
-
-# 2. 複製 plugin
-cd plugins
-git clone https://github.com/bonau/PervokaAchievement.git pervoka_achievement
-
-# 3. 安裝依賴
-cd ..
-bundle install
-
-# 4. 執行遷移
-bundle exec rake redmine:plugins:migrate NAME=pervoka_achievement
-
-# 5. 執行測試
-cd plugins/pervoka_achievement
-bundle exec rspec spec
-```
+- 一般安裝依照 [README](../README.md)，正式發行映像不包含 RSpec 開發依賴。
+- 本機開發請使用 [CI 相容性工作流程](workflows/ci.yml) 中的 Redmine、Ruby、資料庫與 RSpec gem 設定；在隔離測試資料庫遷移並執行測試，不要連到正式站台。
+- 瀏覽器驗收請參閱 [E2E 指南](../docs/E2E_TESTING.md)，使用 Docker Compose v2。
 
 ### 執行測試
 
@@ -193,10 +161,10 @@ Closes #123
 
 1. **更新您的分支**
    ```bash
-   git checkout develop
-   git pull upstream develop
+   git checkout master
+   git pull upstream master
    git checkout your-branch
-   git rebase develop
+   git rebase master
    ```
 
 2. **確保測試通過**
@@ -230,7 +198,7 @@ Closes #123
 ## 需要幫助？
 
 - 📚 閱讀 [README](../README.md)
-- 🐳 查看 [Docker 指南](../DOCKER_QUICKSTART.md)
+- 🐳 查看 [Docker 指南](../README.md#docker)
 - 💬 加入 [Discussions](https://github.com/bonau/PervokaAchievement/discussions)
 - 📧 聯絡維護者
 
