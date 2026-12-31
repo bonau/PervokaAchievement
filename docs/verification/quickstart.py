@@ -103,7 +103,7 @@ with sync_playwright() as playwright:
     expect(page.locator(".score_value")).not_to_have_text("0")
     shot("quickstart-achievements")
     go("/achievements/leaderboard")
-    expect(page.get_by_text("Alex Demo", exact=True)).to_be_visible()
+    expect(page.locator("table").get_by_text("Alex Demo", exact=True)).to_be_visible()
     shot("quickstart-leaderboard")
     print("PASS: fresh default role grant, ordinary project member, committed award, leaderboard")
     browser.close()
