@@ -12,7 +12,7 @@ module PervokaAchievement
       def awarded?(achievement)
         if achievement.is_a?(CustomAchievementRule)
           # Without an ID the query would find every award that has no rule.
-          !achievement.id.nil? && achievements.where(custom_achievement_rule_id: achievement.id).exists?
+          achievement.persisted? && achievements.where(custom_achievement_rule_id: achievement.id).exists?
         else
           type = achievement.respond_to?(:name) ? achievement.name : achievement.to_s
           Achievement.awarded?(id, type)

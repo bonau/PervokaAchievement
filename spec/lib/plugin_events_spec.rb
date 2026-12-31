@@ -235,6 +235,19 @@ RSpec.describe PervokaAchievement::PluginEvents do
       expect(Achievement.where(type: 'sample_plugin:approved').pluck(:user_id)).to eq([user.id])
     end
 
+    it 'awards nothing and raises nothing for a core packet with a broken event ID or time' do
+      define(:approved, event: 'issue.closed')
+      id, time = packet.values_at('event_id', 'occurred_at')
+      broken = [id.encode('UTF-16LE'), id.dup.force_encoding('UTF-7'), "\xFF" * 36, "#{id}\n", [id], nil].map { |value| { 'event_id' => value } }
+      broken += [time.encode('UTF-16LE'), '2026-12-31'.encode('UTF-16LE'), time.dup.force_encoding('UTF-7'), "\xFF" * 20, [time], nil].map do |value|
+        { 'occurred_at' => value }
+      end
+      broken.each { |change| expect { job.perform_now('issue.closed', packet.merge(change)) }.not_to raise_error }
+      expect(user.achievements.where(type: 'sample_plugin:approved')).to be_empty
+      job.perform_now('issue.closed', packet)
+      expect(user.achievements.where(type: 'sample_plugin:approved').count).to eq(1)
+    end
+
     it 'validates a plugin packet again in the worker' do
       define(:approved)
       damaged = [facts.except('note'), facts.merge('x' => 1)]

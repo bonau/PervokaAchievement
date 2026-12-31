@@ -26,9 +26,11 @@ default adapter, not at all. Subscribers of `achievement_unlocked` are not calle
 - When a user is deleted, the rows of this plugin for that user can stay in the database. No
   profile and no leaderboard shows them, and the plugin does not delete them: back up and decide
   for yourself.
-- On MySQL, progress of an old type that differs only in letter case blocks the correct type for
-  that user. It is reported as `identity_conflict` and never changed. Back up, then correct the
-  `achievement_type` of that row.
+- On MySQL, an old progress row or event receipt whose type differs only in letter case blocks the
+  correct type for that user. It is reported as `identity_conflict`, nothing is counted and the old
+  row is never changed. Back up, and first make sure that the old row really belongs to the same
+  achievement. Only then correct its `achievement_type`. A row of another achievement must keep its
+  type.
 
 ## Size
 

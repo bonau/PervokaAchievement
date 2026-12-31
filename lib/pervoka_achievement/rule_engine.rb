@@ -57,10 +57,12 @@ module PervokaAchievement
 
     def self.current_packet_time(facts)
       return unless RuleCatalog::SUPPORTED_SCHEMA_VERSIONS.include?(facts['schema_version'])
-      return unless facts['event_id'].is_a?(String) && UUID.match?(facts['event_id'])
-      return unless facts['occurred_at'].is_a?(String) && facts['occurred_at'].bytesize <= 40
+      # ASCII first: a pattern raises for an encoding that is not compatible.
+      id, time = facts.values_at('event_id', 'occurred_at')
+      return unless id.is_a?(String) && id.bytesize == 36 && id.ascii_only? && UUID.match?(id)
+      return unless time.is_a?(String) && time.bytesize <= 40 && time.ascii_only?
 
-      Time.iso8601(facts['occurred_at'])
+      Time.iso8601(time)
     rescue ArgumentError, TypeError
       nil
     end
